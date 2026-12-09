@@ -20,9 +20,9 @@ final class AlertNotifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Posts a notification when the app is not on screen. The chime is played
-    /// separately, so the first reminders are silent; from the third reminder
-    /// in one slouch (`escalated`) the notification plays a sound too.
-    func postSlouchAlert(escalated: Bool = false) {
+    /// separately in the AirPods, so the notification is silent unless
+    /// `playsSound` (the urgent chime, used when the in-app chime is off).
+    func postSlouchAlert(escalated: Bool = false, playsSound: Bool = false) {
         guard UserDefaults.standard.bool(forKey: SettingsKey.notificationsEnabled) else { return }
         guard UIApplication.shared.applicationState != .active else { return }
 
@@ -30,7 +30,7 @@ final class AlertNotifier: NSObject, UNUserNotificationCenterDelegate {
         if escalated {
             content.title = "Sit up now"
             content.body = "Still leaning forward after two reminders."
-            content.sound = .default
+            content.sound = playsSound ? UNNotificationSound(named: UNNotificationSoundName("chime_urgent.wav")) : nil
         } else {
             content.title = "Sit up tall"
             content.body = "You have been leaning forward for a while."

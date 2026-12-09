@@ -342,15 +342,17 @@ final class SessionController: ObservableObject {
     private func alert() {
         guard isRunning else { return }
         alertStreak += 1
-        // Still slouching after two reminders: the chime at full volume and a
-        // notification with sound.
+        // Still slouching after two reminders: the urgent chime at full volume.
         let escalated = alertStreak >= 3
         let defaults = UserDefaults.standard
-        if defaults.bool(forKey: SettingsKey.chimeEnabled) {
+        let chimeOn = defaults.bool(forKey: SettingsKey.chimeEnabled)
+        if chimeOn {
             let volume = escalated ? 1.0 : defaults.double(forKey: SettingsKey.chimeVolume)
-            audio.playChime(volume: Float(volume))
+            audio.playChime(volume: Float(volume), urgent: escalated)
         }
-        notifier.postSlouchAlert(escalated: escalated)
+        // The notification only plays the urgent sound itself when the chime is
+        // off, so you never hear it twice.
+        notifier.postSlouchAlert(escalated: escalated, playsSound: escalated && !chimeOn)
         Haptics.shared.slouchAlert()
     }
 

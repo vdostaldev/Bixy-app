@@ -21,6 +21,7 @@ final class AudioController {
 
     private var silentPlayer: AVAudioPlayer?
     private var chimePlayer: AVAudioPlayer?
+    private var urgentPlayer: AVAudioPlayer?
     private var effectPlayers: [SoundEffect: AVAudioPlayer] = [:]
     private var isRunning = false
     private var observers: [NSObjectProtocol] = []
@@ -44,6 +45,7 @@ final class AudioController {
         removeObservers()
         silentPlayer?.stop()
         chimePlayer?.stop()
+        urgentPlayer?.stop()
         silentPlayer = nil
         // Let a stop sound finish before giving the audio session back.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
@@ -52,13 +54,14 @@ final class AudioController {
         }
     }
 
-    func playChime(volume: Float) {
-        if chimePlayer == nil { preparePlayers() }
+    /// The alert chime; `urgent` is the brighter sound for repeated reminders.
+    func playChime(volume: Float, urgent: Bool = false) {
+        if chimePlayer == nil || urgentPlayer == nil { preparePlayers() }
         if !isRunning {
             // Preview from Settings without a running session.
             configureSession()
         }
-        guard let player = chimePlayer else { return }
+        guard let player = urgent ? urgentPlayer : chimePlayer else { return }
         player.volume = max(0, min(1, volume))
         player.currentTime = 0
         player.play()
@@ -135,6 +138,10 @@ final class AudioController {
             chimePlayer = try? AVAudioPlayer(contentsOf: url)
             chimePlayer?.prepareToPlay()
         }
+        if urgentPlayer == nil, let url = Bundle.main.url(forResource: "chime_urgent", withExtension: "wav") {
+            urgentPlayer = try? AVAudioPlayer(contentsOf: url)
+            urgentPlayer?.prepareToPlay()
+        }
     }
 
     // MARK: Interruptions and route changes
@@ -158,6 +165,7 @@ final class AudioController {
             guard let self else { return }
             self.silentPlayer = nil
             self.chimePlayer = nil
+            self.urgentPlayer = nil
             self.configureSession()
             self.preparePlayers()
             self.resumeIfNeeded()
