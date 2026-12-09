@@ -53,10 +53,10 @@ you'd have to unzip in Files first.
 The bust is **"Male Body" by Alexander Antipov**
 (https://sketchfab.com/3d-models/male-body-15a422001834483c9750ce6117d59cc1),
 licensed under **CC BY 4.0** (https://creativecommons.org/licenses/by/4.0/).
-Changes: cut at mid-thigh, re-centred on the neck and re-scaled.
+Changes: smoothed (subdivided), cut at mid-thigh, re-centred on the neck and re-scaled.
 
-`tools/prepare_bust.py` turns the downloaded GLB into
-`SlouchAlert/Resources/Models/Bust.obj`. The Home screen shows the head and
+`tools/prepare_bust.py` turns the GLB into
+`SlouchAlert/Resources/Models/Bust.mesh` (a compact binary mesh). The Home screen shows the head and
 shoulders; the chest continues behind the blurred control panel. The app bends
 the mesh at the neck in code, so only the head turns and the shoulders stay still.
 

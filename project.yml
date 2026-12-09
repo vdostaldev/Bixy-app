@@ -23,10 +23,11 @@ targets:
     sources:
       - path: SlouchAlert
         excludes:
-          - "Resources/Models/*.obj"
+          - "Resources/Models/*"
       - path: SlouchAlert/Resources/Models
         includes:
           - "*.obj"
+          - "*.mesh"
         buildPhase: resources
       - path: Shared
     settings:

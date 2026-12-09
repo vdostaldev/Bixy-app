@@ -5,7 +5,7 @@ import simd
 /// Builds the 3D bust: one mesh, skinned with two bones so that only the head
 /// and neck turn while the shoulders and chest stay still.
 ///
-/// Model: Resources/Models/Bust.obj, made by tools/prepare_bust.py (see README
+/// Model: Resources/Models/Bust.mesh (binary), made by tools/prepare_bust.py (see README
 /// for its source and licence). Units: 5 per metre, origin at the neck pivot,
 /// Y up, facing +Z. The body continues below the screen's control panel, which
 /// blurs it.
@@ -67,8 +67,8 @@ final class HeadRig {
     }
 
     private static func loadSkinnedMesh(torso: SCNNode, head: SCNNode) -> SCNNode? {
-        guard let url = Bundle.main.url(forResource: "Bust", withExtension: "obj"),
-              let obj = OBJMesh.load(url: url) else { return nil }
+        guard let url = Bundle.main.url(forResource: "Bust", withExtension: "mesh"),
+              let obj = OBJMesh.loadBinary(url: url) else { return nil }
 
         let count = obj.vertexCount
         let geometry = obj.makeGeometry()
@@ -219,6 +219,34 @@ struct OBJMesh {
         let element = SCNGeometryElement(
             data: indexData, primitiveType: .triangles, primitiveCount: indices.count / 3, bytesPerIndex: 4)
         return SCNGeometry(sources: [vertexSource, normalSource], elements: [element])
+    }
+
+    /// Binary mesh written by tools/prepare_bust.py: "BST1", vertex count,
+    /// index count (UInt32 LE), then Float32 positions, Float32 normals, UInt32 indices.
+    static func loadBinary(url: URL) -> OBJMesh? {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count > 12,
+              data.prefix(4) == Data("BST1".utf8) else { return nil }
+        let header = data.subdata(in: 4..<12).withUnsafeBytes { raw in
+            (raw.loadUnaligned(fromByteOffset: 0, as: UInt32.self).littleEndian,
+             raw.loadUnaligned(fromByteOffset: 4, as: UInt32.self).littleEndian)
+        }
+        let vertexCount = Int(header.0), indexCount = Int(header.1)
+        let floatBytes = vertexCount * 3 * MemoryLayout<Float>.size
+        let indexBytes = indexCount * MemoryLayout<UInt32>.size
+        guard data.count == 12 + 2 * floatBytes + indexBytes, indexCount % 3 == 0 else { return nil }
+
+        func floats(at offset: Int) -> [Float] {
+            data.subdata(in: offset..<(offset + floatBytes)).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        }
+        var mesh = OBJMesh()
+        mesh.positions = floats(at: 12)
+        mesh.normals = floats(at: 12 + floatBytes)
+        let start = 12 + 2 * floatBytes
+        mesh.indices = data.subdata(in: start..<(start + indexBytes)).withUnsafeBytes {
+            Array($0.bindMemory(to: UInt32.self))
+        }
+        guard let maxIndex = mesh.indices.max(), Int(maxIndex) < vertexCount else { return nil }
+        return mesh
     }
 
     static func load(url: URL) -> OBJMesh? {
