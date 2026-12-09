@@ -174,6 +174,8 @@ final class HeadRig {
     private static let cameraPitch: Float = 0.04
     /// Top of the head, in model units.
     private static let headTop: Float = 0.85
+    /// Where the top of the head sits, as a fraction of the view height from the top.
+    private static let headTopFraction: Float = 0.26
 
     private func setUpCamera() {
         let camera = SCNCamera()
@@ -191,12 +193,13 @@ final class HeadRig {
         frame(aspect: 393.0 / 852.0)
     }
 
-    /// Places the camera so the top of the head sits about a third of the way
+    /// Places the camera so the top of the head sits about a quarter of the way
     /// down the view, whatever the screen's shape. `aspect` is width / height.
     func frame(aspect: Float) {
         guard aspect > 0.1 else { return }
         let visibleHeight = Self.viewWidth / aspect
-        let centerY = Self.headTop - 0.174 * visibleHeight
+        // Top of the head at `headTopFraction` of the height from the top.
+        let centerY = Self.headTop - (0.5 - Self.headTopFraction) * visibleHeight
         // Head slightly right of centre, face toward the open space on the left.
         let centerX: Float = -0.142
         let d = Self.cameraDistance
