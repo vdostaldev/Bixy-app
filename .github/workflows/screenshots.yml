@@ -54,7 +54,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild \
-            -project SlouchAlert.xcodeproj -scheme SlouchAlert -configuration Debug \
+            -project Bixy.xcodeproj -scheme Bixy -configuration Debug \
             -sdk iphonesimulator -destination "id=$UDID" \
             -derivedDataPath build/DD CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO \
             build 2>&1 | tee xcodebuild.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
@@ -62,12 +62,12 @@ jobs:
 
       - name: Capture screenshots
         run: |
-          APP=build/DD/Build/Products/Debug-iphonesimulator/SlouchAlert.app
+          APP=build/DD/Build/Products/Debug-iphonesimulator/Bixy.app
           xcrun simctl install "$UDID" "$APP"
           mkdir -p shots
           shoot() {
-            xcrun simctl terminate "$UDID" app.slouchalert 2>/dev/null || true
-            xcrun simctl launch "$UDID" app.slouchalert -ui-demo -ui-tab "$2" -ui-state "$3"
+            xcrun simctl terminate "$UDID" app.bixy 2>/dev/null || true
+            xcrun simctl launch "$UDID" app.bixy -ui-demo -ui-tab "$2" -ui-state "$3"
             # The Intel simulator renders on the CPU; the first frame can take >8 s.
             sleep 18
             xcrun simctl io "$UDID" screenshot "shots/$1.png"

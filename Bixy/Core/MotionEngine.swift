@@ -46,7 +46,7 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
 
     let pose = HeadPoseStore()
 
-    private let queue = DispatchQueue(label: "slouchalert.motion", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "bixy.motion", qos: .userInitiated)
     private let operationQueue = OperationQueue()
     private let manager = CMHeadphoneMotionManager()
 

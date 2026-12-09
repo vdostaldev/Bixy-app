@@ -3,7 +3,7 @@ import SwiftUI
 import WidgetKit
 
 @main
-struct SlouchAlertWidgetBundle: WidgetBundle {
+struct BixyWidgetBundle: WidgetBundle {
     var body: some Widget {
         PostureLiveActivity()
     }

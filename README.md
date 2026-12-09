@@ -65,7 +65,7 @@ licence does not allow passing the model on as a standalone asset, so keep the
 converted `Buds*.mesh` files in a private repository.
 
 `tools/prepare_model.py` turns the GLB into the files in
-`SlouchAlert/Resources/Models/`: `Bust.mesh` (the body, cut below the chest,
+`Bixy/Resources/Models/`: `Bust.mesh` (the body, cut below the chest,
 with skin weights for the neck) and `BudsWhite/Dark/Metal.mesh` (the earbud
 shells, grilles and metal parts; the internal parts are dropped). The neck bends
 at two joints, the base of the neck and under the skull, so the head moves like

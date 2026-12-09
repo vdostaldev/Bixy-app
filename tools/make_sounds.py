@@ -14,7 +14,7 @@ Usage: python3 tools/make_sounds.py   (needs numpy)"""
 import os, wave
 import numpy as np
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "SlouchAlert", "Resources", "Sounds")
+OUT = os.path.join(os.path.dirname(__file__), "..", "Bixy", "Resources", "Sounds")
 SR = 44100
 rng = np.random.default_rng(7)  # fixed seed: the reverb tail is the same on every run
 

@@ -53,8 +53,8 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild \
-            -project SlouchAlert.xcodeproj \
-            -scheme SlouchAlert \
+            -project Bixy.xcodeproj \
+            -scheme Bixy \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
@@ -67,7 +67,7 @@ jobs:
 
       - name: Package .ipa
         run: |
-          APP="$DERIVED_DATA/Build/Products/Release-iphoneos/SlouchAlert.app"
+          APP="$DERIVED_DATA/Build/Products/Release-iphoneos/Bixy.app"
           test -d "$APP"
           ls "$APP/PlugIns"
           rm -rf Payload

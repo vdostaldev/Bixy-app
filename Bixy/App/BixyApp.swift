@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 
 @main
-struct SlouchAlertApp: App {
+struct BixyApp: App {
     private let container: ModelContainer
     @StateObject private var controller: SessionController
 

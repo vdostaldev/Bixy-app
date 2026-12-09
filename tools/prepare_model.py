@@ -3,7 +3,7 @@
 Input: a GLB in metres, y up, facing +z, with a mesh node named "Body" and the
 earbuds as other nodes (their outer shell; internals are not used).
 
-Output, in SlouchAlert/Resources/Models/:
+Output, in Bixy/Resources/Models/:
   Bust.mesh       body, cut below the chest, with skin weights for three bones
   BudsWhite.mesh  earbud shells
   BudsDark.mesh   grilles and sensor windows
@@ -35,7 +35,7 @@ CUT_Y = 0.95  # metres; everything below is off screen or blurred
 NECK_JOINT = np.array([0.0, 1.40, -0.025])
 HEAD_JOINT = np.array([0.0, 1.515, 0.03])
 
-OUT = Path(__file__).resolve().parent.parent / "SlouchAlert" / "Resources" / "Models"
+OUT = Path(__file__).resolve().parent.parent / "Bixy" / "Resources" / "Models"
 
 
 def smoothstep(e0, e1, x):

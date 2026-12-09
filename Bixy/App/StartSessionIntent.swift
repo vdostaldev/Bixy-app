@@ -4,7 +4,7 @@ import Foundation
 /// A "start a session" request from outside the UI (Shortcuts, Siri, an
 /// automation). The app picks it up when its window is ready.
 enum StartRequest {
-    static let notification = Notification.Name("SlouchAlertStartRequested")
+    static let notification = Notification.Name("BixyStartRequested")
     @MainActor static var pending = false
 
     @MainActor static func post() {
@@ -28,7 +28,7 @@ struct StartSessionIntent: AppIntent {
     }
 }
 
-struct SlouchAlertShortcuts: AppShortcutsProvider {
+struct BixyShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: StartSessionIntent(),
