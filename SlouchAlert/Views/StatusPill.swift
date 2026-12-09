@@ -14,7 +14,7 @@ struct StatusPill: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(Color(white: 0.14), in: Capsule())
+        .glassSurface(in: Capsule())
         .animation(.easeInOut(duration: 0.2), value: text)
     }
 

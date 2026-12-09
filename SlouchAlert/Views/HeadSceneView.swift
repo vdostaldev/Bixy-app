@@ -3,7 +3,8 @@ import SwiftUI
 import simd
 
 /// SceneKit view of the bust. Renders at up to 30 fps and only while `isActive`
-/// (app in the foreground and Home tab visible). When inactive nothing is drawn.
+/// (app in the foreground and Home tab visible) and the view is on screen.
+/// When inactive it keeps showing the last frame and does no GPU work.
 struct HeadSceneView: UIViewRepresentable {
     let pose: HeadPoseStore
     var isActive: Bool
@@ -12,9 +13,9 @@ struct HeadSceneView: UIViewRepresentable {
         HeadRenderer(pose: pose)
     }
 
-    func makeUIView(context: Context) -> SCNView {
+    func makeUIView(context: Context) -> HeadSCNView {
         let rig = HeadRig.shared
-        let view = SCNView(frame: .zero)
+        let view = HeadSCNView(frame: .zero)
         view.scene = rig.scene
         view.pointOfView = rig.cameraNode
         view.delegate = context.coordinator
@@ -23,22 +24,81 @@ struct HeadSceneView: UIViewRepresentable {
         view.preferredFramesPerSecond = 30
         view.allowsCameraControl = false
         view.isUserInteractionEnabled = false
-        view.isPlaying = isActive
-        view.rendersContinuously = isActive
+        view.wantsPlaying = isActive
         return view
     }
 
-    func updateUIView(_ view: SCNView, context: Context) {
-        if view.isPlaying != isActive {
-            view.isPlaying = isActive
-            view.rendersContinuously = isActive
-        }
+    func updateUIView(_ view: HeadSCNView, context: Context) {
+        view.wantsPlaying = isActive
     }
 
-    static func dismantleUIView(_ view: SCNView, coordinator: HeadRenderer) {
-        view.isPlaying = false
+    static func dismantleUIView(_ view: HeadSCNView, coordinator: HeadRenderer) {
+        view.wantsPlaying = false
         view.delegate = nil
         view.scene = nil
+    }
+}
+
+/// SCNView that decides for itself when to render. SwiftUI only says whether
+/// rendering is wanted; the view also requires a window, and restarts its
+/// render loop when it joins a window or the app becomes active, because a
+/// loop started before the view had a window or a size can stay stopped
+/// and leave the view black.
+final class HeadSCNView: SCNView {
+    var wantsPlaying = false {
+        didSet { if wantsPlaying != oldValue { refresh(restart: false) } }
+    }
+
+    private var observers: [NSObjectProtocol] = []
+
+    override init(frame: CGRect, options: [String: Any]? = nil) {
+        super.init(frame: frame, options: options)
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.refresh(restart: true) })
+        observers.append(center.addObserver(
+            forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.stop() })
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+
+    deinit {
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        refresh(restart: true)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // First real size: make sure at least one frame is drawn.
+        if bounds.width > 0, bounds.height > 0 { setNeedsDisplay() }
+    }
+
+    private var canPlay: Bool {
+        wantsPlaying && window != nil && UIApplication.shared.applicationState != .background
+    }
+
+    private func refresh(restart: Bool) {
+        guard canPlay else { stop(); return }
+        if restart && isPlaying {
+            isPlaying = false
+        }
+        rendersContinuously = true
+        isPlaying = true
+        setNeedsDisplay()
+    }
+
+    private func stop() {
+        guard isPlaying || rendersContinuously else { return }
+        isPlaying = false
+        rendersContinuously = false
     }
 }
 

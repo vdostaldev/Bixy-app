@@ -8,6 +8,10 @@ import simd
 /// Default model: Resources/Models/Head.obj (see README for its source).
 /// To use your own model instead, add a file named `Head.usdz` to
 /// SlouchAlert/Resources/Models/. It is then rotated as a whole around the neck.
+///
+/// Earbuds: Resources/Models/AirPod.obj, one right-ear bud already positioned
+/// in head-model coordinates (made by tools/prepare_airpod.py from a downloaded
+/// model). The left bud is its mirror image. Without the file no earbuds are shown.
 final class HeadRig {
     static let shared = HeadRig()
 
@@ -66,20 +70,7 @@ final class HeadRig {
               let obj = OBJMesh.load(url: url) else { return nil }
 
         let count = obj.vertexCount
-        let positions = Data(bytes: obj.positions, count: obj.positions.count * MemoryLayout<Float>.size)
-        let normals = Data(bytes: obj.normals, count: obj.normals.count * MemoryLayout<Float>.size)
-        let indices = Data(bytes: obj.indices, count: obj.indices.count * MemoryLayout<UInt32>.size)
-
-        let vertexSource = SCNGeometrySource(
-            data: positions, semantic: .vertex, vectorCount: count, usesFloatComponents: true,
-            componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 12)
-        let normalSource = SCNGeometrySource(
-            data: normals, semantic: .normal, vectorCount: count, usesFloatComponents: true,
-            componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 12)
-        let element = SCNGeometryElement(
-            data: indices, primitiveType: .triangles, primitiveCount: obj.indices.count / 3, bytesPerIndex: 4)
-
-        let geometry = SCNGeometry(sources: [vertexSource, normalSource], elements: [element])
+        let geometry = obj.makeGeometry()
         geometry.materials = [skinMaterial]
 
         // Head weight blends from 0 (lower neck) to 1 (jaw and skull) along a
@@ -146,37 +137,28 @@ final class HeadRig {
     }
 
     private func addEarbuds() {
-        for side: Float in [-1, 1] {
-            let bud = Self.makeEarbud()
-            let ear = SIMD3<Float>(side * 0.435, 0.395, -0.055)
-            bud.simdPosition = ear - pivot
-            bud.simdEulerAngles = SIMD3<Float>(0, side * 0.25, 0)
+        guard let url = Bundle.main.url(forResource: "AirPod", withExtension: "obj"),
+              let obj = OBJMesh.load(url: url) else { return }
+        let geometry = obj.makeGeometry()
+        geometry.materials = [Self.earbudMaterial]
+        for side: Float in [1, -1] {
+            let bud = SCNNode(geometry: geometry)
+            bud.name = side > 0 ? "airpod-right" : "airpod-left"
+            bud.simdScale = SIMD3<Float>(side, 1, 1)
+            bud.simdPosition = -pivot
             headBone.addChildNode(bud)
         }
     }
 
-    private static func makeEarbud() -> SCNNode {
-        let material = SCNMaterial()
-        material.lightingModel = .physicallyBased
-        material.diffuse.contents = UIColor(white: 0.97, alpha: 1)
-        material.roughness.contents = 0.32
-        material.metalness.contents = 0.0
-
-        let node = SCNNode()
-        let body = SCNSphere(radius: 0.048)
-        body.segmentCount = 32
-        body.materials = [material]
-        let bodyNode = SCNNode(geometry: body)
-        bodyNode.scale = SCNVector3(0.8, 1.0, 1.0)
-        node.addChildNode(bodyNode)
-
-        let stem = SCNCapsule(capRadius: 0.017, height: 0.15)
-        stem.materials = [material]
-        let stemNode = SCNNode(geometry: stem)
-        stemNode.position = SCNVector3(0, -0.085, 0.022)
-        stemNode.eulerAngles = SCNVector3(-0.3, 0, 0)
-        node.addChildNode(stemNode)
-        return node
+    /// Matte white, slightly glossier than the skin so the buds read as plastic.
+    private static var earbudMaterial: SCNMaterial {
+        let m = SCNMaterial()
+        m.lightingModel = .physicallyBased
+        m.diffuse.contents = UIColor(white: 0.97, alpha: 1)
+        m.roughness.contents = 0.42
+        m.metalness.contents = 0.0
+        m.isDoubleSided = true
+        return m
     }
 
     /// Only used if the bundled model is missing.
@@ -211,8 +193,10 @@ final class HeadRig {
         camera.zNear = 0.1
         camera.zFar = 20
         cameraNode.camera = camera
-        cameraNode.position = SCNVector3(0, 0.4, 3.25)
-        cameraNode.look(at: SCNVector3(0, 0.2, 0))
+        // Far enough back that the shoulders fit the width and the skull stays
+        // clear of the Dynamic Island.
+        cameraNode.position = SCNVector3(0, 0.5, 3.9)
+        cameraNode.look(at: SCNVector3(0, 0.32, 0))
         scene.rootNode.addChildNode(cameraNode)
     }
 
@@ -255,6 +239,22 @@ struct OBJMesh {
     var indices: [UInt32] = []
 
     var vertexCount: Int { positions.count / 3 }
+
+    func makeGeometry() -> SCNGeometry {
+        let count = vertexCount
+        let positionData = Data(bytes: positions, count: positions.count * MemoryLayout<Float>.size)
+        let normalData = Data(bytes: normals, count: normals.count * MemoryLayout<Float>.size)
+        let indexData = Data(bytes: indices, count: indices.count * MemoryLayout<UInt32>.size)
+        let vertexSource = SCNGeometrySource(
+            data: positionData, semantic: .vertex, vectorCount: count, usesFloatComponents: true,
+            componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 12)
+        let normalSource = SCNGeometrySource(
+            data: normalData, semantic: .normal, vectorCount: count, usesFloatComponents: true,
+            componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 12)
+        let element = SCNGeometryElement(
+            data: indexData, primitiveType: .triangles, primitiveCount: indices.count / 3, bytesPerIndex: 4)
+        return SCNGeometry(sources: [vertexSource, normalSource], elements: [element])
+    }
 
     static func load(url: URL) -> OBJMesh? {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }

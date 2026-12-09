@@ -24,8 +24,12 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
 
-      - name: Show Xcode version
-        run: xcodebuild -version
+      # Xcode 26 (iOS 26 SDK) enables Liquid Glass; the app still targets iOS 17.
+      - name: Select newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
+          xcodebuild -version
 
       - name: Install XcodeGen
         run: brew install xcodegen

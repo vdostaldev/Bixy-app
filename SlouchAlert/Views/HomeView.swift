@@ -6,8 +6,6 @@ struct HomeView: View {
     @Query(sort: \SessionRecord.start, order: .reverse) private var records: [SessionRecord]
     let isVisible: Bool
 
-    private let surface = Color(white: 0.14)
-
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .topTrailing) {
@@ -21,7 +19,7 @@ struct HomeView: View {
                         Image(systemName: "scope")
                             .font(.system(size: 17, weight: .medium))
                             .frame(width: 40, height: 40)
-                            .background(surface, in: Circle())
+                            .glassSurface(in: Circle(), interactive: true)
                     }
                     .foregroundStyle(.white)
                     .padding(.trailing, 20)
@@ -78,7 +76,7 @@ struct HomeView: View {
                         }
                         .wideButtonLabel()
                     }
-                    .buttonStyle(WideButtonStyle(fill: surface, foreground: .white))
+                    .buttonStyle(GlassWideButtonStyle())
                 } else {
                     Menu {
                         ForEach([5, 10, 15], id: \.self) { minutes in
@@ -88,7 +86,7 @@ struct HomeView: View {
                         Label("Take a break", systemImage: "cup.and.saucer")
                             .wideButtonLabel()
                             .foregroundStyle(.white)
-                            .background(surface, in: Capsule())
+                            .glassSurface(in: Capsule(), interactive: true)
                     }
                 }
 
@@ -98,7 +96,7 @@ struct HomeView: View {
                     Image(systemName: "stop.fill")
                         .font(.system(size: 20, weight: .semibold))
                         .frame(width: 56, height: 56)
-                        .background(surface, in: Circle())
+                        .glassSurface(in: Circle(), interactive: true)
                         .foregroundStyle(Color(red: 1.0, green: 0.42, blue: 0.38))
                 }
                 .accessibilityLabel("Stop session")
@@ -117,7 +115,7 @@ struct HomeView: View {
                     Image(systemName: "scope")
                         .font(.system(size: 20, weight: .medium))
                         .frame(width: 56, height: 56)
-                        .background(surface, in: Circle())
+                        .glassSurface(in: Circle(), interactive: true)
                         .foregroundStyle(.white)
                 }
                 .accessibilityLabel("Calibrate")
@@ -136,6 +134,17 @@ private extension View {
     }
 }
 
+/// Secondary wide button: glass on iOS 26, dark fill before.
+struct GlassWideButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.white)
+            .glassSurface(in: Capsule(), interactive: true)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
+/// Primary wide button (Start): solid light fill on every iOS version.
 struct WideButtonStyle: ButtonStyle {
     let fill: Color
     let foreground: Color

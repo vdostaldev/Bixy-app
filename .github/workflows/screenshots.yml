@@ -1,8 +1,7 @@
 name: Simulator screenshots
 
+# Manual only: renders the debug demo mode in the simulator for a visual check.
 on:
-  push:
-    branches: [claude/slouch-alert-airpods-app-u5ha6e] # TEMP: removed after use
   workflow_dispatch:
 
 concurrency:
@@ -19,6 +18,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Select newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC"; fi
+          xcodebuild -version
+
       - name: Install XcodeGen and generate project
         run: |
           brew install xcodegen
@@ -26,7 +31,18 @@ jobs:
 
       - name: Pick and boot a simulator
         run: |
-          UDID=$(xcrun simctl list devices available | grep -m1 -E "iPhone 1[5-9] Pro \(" | grep -oE '[0-9A-F-]{36}')
+          # Newest iOS runtime, first "iPhone NN Pro" on it.
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          d = json.load(sys.stdin)["devices"]
+          def ver(k):
+              m = re.search(r"iOS-(\d+)-(\d+)", k)
+              return (int(m[1]), int(m[2])) if m else (0, 0)
+          for k in sorted(d, key=ver, reverse=True):
+              for dev in d[k]:
+                  if re.fullmatch(r"iPhone \d+ Pro", dev["name"]):
+                      print(dev["udid"]); sys.exit()
+          ')
           echo "Using $UDID"
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"
