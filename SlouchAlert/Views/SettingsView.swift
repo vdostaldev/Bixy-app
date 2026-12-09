@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.chimeEnabled) private var chimeEnabled = SettingsDefault.chimeEnabled
     @AppStorage(SettingsKey.chimeVolume) private var chimeVolume = SettingsDefault.chimeVolume
     @AppStorage(SettingsKey.notificationsEnabled) private var notificationsEnabled = SettingsDefault.notificationsEnabled
+    @AppStorage(SettingsKey.hapticsEnabled) private var hapticsEnabled = SettingsDefault.hapticsEnabled
     @AppStorage(SettingsKey.autoStopMinutes) private var autoStopMinutes = SettingsDefault.autoStopMinutes
     @AppStorage(SettingsKey.invertTilt) private var invertTilt = SettingsDefault.invertTilt
 
@@ -40,6 +41,7 @@ struct SettingsView: View {
                         Button("Play chime") { controller.previewChime() }
                     }
                     Toggle("Notifications", isOn: $notificationsEnabled)
+                    Toggle("Haptics", isOn: $hapticsEnabled)
                 }
 
                 Section {

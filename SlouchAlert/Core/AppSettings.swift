@@ -8,6 +8,7 @@ enum SettingsKey {
     static let chimeEnabled = "chimeEnabled"
     static let chimeVolume = "chimeVolume"
     static let notificationsEnabled = "notificationsEnabled"
+    static let hapticsEnabled = "hapticsEnabled"
     static let autoStopMinutes = "autoStopMinutes"
     static let invertTilt = "invertTilt"
 }
@@ -19,6 +20,7 @@ enum SettingsDefault {
     static let chimeEnabled = true
     static let chimeVolume = 0.6
     static let notificationsEnabled = true
+    static let hapticsEnabled = true
     static let autoStopMinutes = 10.0
     static let invertTilt = false
 }
@@ -49,6 +51,7 @@ extension UserDefaults {
             SettingsKey.chimeEnabled: SettingsDefault.chimeEnabled,
             SettingsKey.chimeVolume: SettingsDefault.chimeVolume,
             SettingsKey.notificationsEnabled: SettingsDefault.notificationsEnabled,
+            SettingsKey.hapticsEnabled: SettingsDefault.hapticsEnabled,
             SettingsKey.autoStopMinutes: SettingsDefault.autoStopMinutes,
             SettingsKey.invertTilt: SettingsDefault.invertTilt,
         ])

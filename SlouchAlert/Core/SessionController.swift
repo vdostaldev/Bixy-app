@@ -43,6 +43,7 @@ final class SessionController: ObservableObject {
     private var previewWanted = false
     private var demo = false
     private var startAfterCalibration = false
+    private var lastTickSecond: Int?
 
     init(context: ModelContext) {
         self.context = context
@@ -91,6 +92,7 @@ final class SessionController: ObservableObject {
     func stop() {
         guard isRunning else { return }
         cancelCalibration()
+        Haptics.shared.sessionStop()
         isRunning = false
         engine.setMode(previewWanted && isForeground ? .preview : .idle)
         audio.stop()
@@ -146,12 +148,19 @@ final class SessionController: ObservableObject {
             calibrationPhase = .waitingForAirPods
         case .waitingForStill:
             calibrationPhase = .holdStill
+            lastTickSecond = nil
         case .holding(let fraction):
             calibrationPhase = .holding(fraction)
+            let secondsLeft = Int((3 * (1 - fraction)).rounded(.up))
+            if secondsLeft != lastTickSecond {
+                lastTickSecond = secondsLeft
+                Haptics.shared.calibrationTick()
+            }
         case .done:
             calibrationPhase = nil
             calibrated = true
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            lastTickSecond = nil
+            Haptics.shared.calibrationDone()
             if startAfterCalibration {
                 startAfterCalibration = false
                 beginSession()
@@ -248,9 +257,19 @@ final class SessionController: ObservableObject {
         if snap.calibrated { calibrated = true }
         guard isRunning else { return }
 
+        let oldState = state
+        let wasOnBreak = breakEnds != nil
         state = snap.state
         slouchCount = snap.slouchCount
         breakEnds = snap.breakEnds
+
+        if !wasOnBreak && breakEnds != nil {
+            Haptics.shared.breakStart()
+        } else if wasOnBreak && breakEnds == nil {
+            Haptics.shared.breakEnd()
+        } else if oldState == .slouching && state == .upright {
+            Haptics.shared.backUpright()
+        }
 
         if let record = currentRecord {
             record.uprightSeconds = snap.uprightSeconds
@@ -273,6 +292,7 @@ final class SessionController: ObservableObject {
             audio.playChime(volume: Float(defaults.double(forKey: SettingsKey.chimeVolume)))
         }
         notifier.postSlouchAlert()
+        Haptics.shared.slouchAlert()
     }
 
     private func save(force: Bool) {
