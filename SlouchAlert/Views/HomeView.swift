@@ -1,0 +1,148 @@
+import SwiftData
+import SwiftUI
+
+struct HomeView: View {
+    @EnvironmentObject private var controller: SessionController
+    @Query(sort: \SessionRecord.start, order: .reverse) private var records: [SessionRecord]
+    let isVisible: Bool
+
+    private let surface = Color(white: 0.14)
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .topTrailing) {
+                HeadSceneView(pose: controller.pose, isActive: isVisible)
+                    .ignoresSafeArea(edges: .top)
+
+                if controller.isRunning {
+                    Button {
+                        controller.calibrate()
+                    } label: {
+                        Image(systemName: "scope")
+                            .font(.system(size: 17, weight: .medium))
+                            .frame(width: 40, height: 40)
+                            .background(surface, in: Circle())
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.trailing, 20)
+                    .padding(.top, 8)
+                    .accessibilityLabel("Recalibrate")
+                }
+            }
+
+            VStack(spacing: 14) {
+                StatusPill()
+                Text(todayLine)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+
+                if !controller.isRunning {
+                    Text("Sit tall, then tap Start. That posture becomes your baseline.")
+                        .font(.footnote)
+                        .foregroundStyle(.tertiary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 32)
+                }
+
+                controls
+                    .padding(.horizontal, 20)
+                    .padding(.top, 6)
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 20)
+        }
+        .background(Color(uiColor: HeadRig.background).ignoresSafeArea())
+    }
+
+    private var todayLine: String {
+        let today = Stats.today(records)
+        guard let percent = today.uprightPercent else { return "Today: no sessions yet" }
+        let slouches = today.slouchCount == 1 ? "1 slouch" : "\(today.slouchCount) slouches"
+        return "Today: \(percent)% upright · \(slouches)"
+    }
+
+    @ViewBuilder
+    private var controls: some View {
+        HStack(spacing: 12) {
+            if controller.isRunning {
+                if let ends = controller.breakEnds {
+                    Button {
+                        controller.endBreak()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("End break")
+                            Text(timerInterval: Date()...max(Date(), ends), countsDown: true)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                        .wideButtonLabel()
+                    }
+                    .buttonStyle(WideButtonStyle(fill: surface, foreground: .white))
+                } else {
+                    Menu {
+                        ForEach([5, 10, 15], id: \.self) { minutes in
+                            Button("\(minutes) minutes") { controller.takeBreak(minutes: minutes) }
+                        }
+                    } label: {
+                        Label("Take a break", systemImage: "cup.and.saucer")
+                            .wideButtonLabel()
+                            .foregroundStyle(.white)
+                            .background(surface, in: Capsule())
+                    }
+                }
+
+                Button {
+                    controller.stop()
+                } label: {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .frame(width: 56, height: 56)
+                        .background(surface, in: Circle())
+                        .foregroundStyle(Color(red: 1.0, green: 0.42, blue: 0.38))
+                }
+                .accessibilityLabel("Stop session")
+            } else {
+                Button {
+                    controller.start()
+                } label: {
+                    Label("Start", systemImage: "play.fill")
+                        .wideButtonLabel()
+                }
+                .buttonStyle(WideButtonStyle(fill: Color(white: 0.92), foreground: .black))
+
+                Button {
+                    controller.calibrate()
+                } label: {
+                    Image(systemName: "scope")
+                        .font(.system(size: 20, weight: .medium))
+                        .frame(width: 56, height: 56)
+                        .background(surface, in: Circle())
+                        .foregroundStyle(.white)
+                }
+                .accessibilityLabel("Calibrate")
+            }
+        }
+    }
+}
+
+private extension View {
+    func wideButtonLabel() -> some View {
+        self
+            .font(.body.weight(.semibold))
+            .frame(maxWidth: .infinity)
+            .frame(height: 56)
+            .contentShape(Capsule())
+    }
+}
+
+struct WideButtonStyle: ButtonStyle {
+    let fill: Color
+    let foreground: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(foreground)
+            .background(fill.opacity(configuration.isPressed ? 0.75 : 1), in: Capsule())
+    }
+}

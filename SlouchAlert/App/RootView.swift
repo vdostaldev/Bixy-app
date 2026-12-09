@@ -1,0 +1,41 @@
+import SwiftUI
+
+enum AppTab: Hashable {
+    case home, progress, settings
+}
+
+struct RootView: View {
+    @EnvironmentObject private var controller: SessionController
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var tab: AppTab = .home
+
+    var body: some View {
+        TabView(selection: $tab) {
+            HomeView(isVisible: tab == .home && scenePhase == .active)
+                .tabItem { Label("Home", systemImage: "person.crop.circle") }
+                .tag(AppTab.home)
+
+            ProgressTabView()
+                .tabItem { Label("Progress", systemImage: "chart.bar") }
+                .tag(AppTab.progress)
+
+            SettingsView()
+                .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tag(AppTab.settings)
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            controller.setForeground(phase == .active)
+            controller.setPreviewWanted(tab == .home && phase == .active)
+        }
+        .onChange(of: tab) { _, newTab in
+            controller.setPreviewWanted(newTab == .home && scenePhase == .active)
+        }
+        .alert(
+            "Slouch Alert",
+            isPresented: Binding(
+                get: { controller.message != nil },
+                set: { if !$0 { controller.message = nil } }),
+            actions: { Button("OK", role: .cancel) {} },
+            message: { Text(controller.message ?? "") })
+    }
+}

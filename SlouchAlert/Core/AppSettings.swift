@@ -1,0 +1,56 @@
+import Foundation
+
+/// UserDefaults keys and defaults. Views use @AppStorage with the same keys.
+enum SettingsKey {
+    static let threshold = "thresholdDegrees"
+    static let delay = "slouchDelaySeconds"
+    static let cooldown = "alertCooldownSeconds"
+    static let chimeEnabled = "chimeEnabled"
+    static let chimeVolume = "chimeVolume"
+    static let notificationsEnabled = "notificationsEnabled"
+    static let autoStopMinutes = "autoStopMinutes"
+    static let invertTilt = "invertTilt"
+}
+
+enum SettingsDefault {
+    static let threshold = 15.0
+    static let delay = 8.0
+    static let cooldown = 60.0
+    static let chimeEnabled = true
+    static let chimeVolume = 0.6
+    static let notificationsEnabled = true
+    static let autoStopMinutes = 10.0
+    static let invertTilt = false
+}
+
+struct DetectorConfig: Equatable {
+    var thresholdDegrees: Double
+    var delay: TimeInterval
+    var cooldown: TimeInterval
+    var invertTilt: Bool
+
+    static var current: DetectorConfig {
+        let d = UserDefaults.standard
+        return DetectorConfig(
+            thresholdDegrees: d.double(forKey: SettingsKey.threshold),
+            delay: d.double(forKey: SettingsKey.delay),
+            cooldown: d.double(forKey: SettingsKey.cooldown),
+            invertTilt: d.bool(forKey: SettingsKey.invertTilt)
+        )
+    }
+}
+
+extension UserDefaults {
+    static func registerAppDefaults() {
+        standard.register(defaults: [
+            SettingsKey.threshold: SettingsDefault.threshold,
+            SettingsKey.delay: SettingsDefault.delay,
+            SettingsKey.cooldown: SettingsDefault.cooldown,
+            SettingsKey.chimeEnabled: SettingsDefault.chimeEnabled,
+            SettingsKey.chimeVolume: SettingsDefault.chimeVolume,
+            SettingsKey.notificationsEnabled: SettingsDefault.notificationsEnabled,
+            SettingsKey.autoStopMinutes: SettingsDefault.autoStopMinutes,
+            SettingsKey.invertTilt: SettingsDefault.invertTilt,
+        ])
+    }
+}

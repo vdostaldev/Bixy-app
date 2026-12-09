@@ -1,0 +1,81 @@
+name: SlouchAlert
+options:
+  bundleIdPrefix: app.slouchalert
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  SlouchAlert:
+    type: application
+    platform: iOS
+    sources:
+      - path: SlouchAlert
+        excludes:
+          - "Resources/Models/*.obj"
+      - path: SlouchAlert/Resources/Models
+        includes:
+          - "*.obj"
+        buildPhase: resources
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.slouchalert
+        PRODUCT_NAME: SlouchAlert
+        INFOPLIST_FILE: SlouchAlert/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: SlouchAlert/Info.plist
+      properties:
+        CFBundleDisplayName: Slouch Alert
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIUserInterfaceStyle: Dark
+        UIBackgroundModes:
+          - audio
+        NSMotionUsageDescription: Slouch Alert reads head movement from your AirPods to notice when you lean forward.
+        NSSupportsLiveActivities: true
+        ITSAppUsesNonExemptEncryption: false
+    dependencies:
+      - target: SlouchAlertWidget
+        embed: true
+    scheme: {}
+
+  SlouchAlertWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SlouchAlertWidget
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.slouchalert.widget
+        PRODUCT_NAME: SlouchAlertWidget
+        INFOPLIST_FILE: SlouchAlertWidget/Info.plist
+        SKIP_INSTALL: YES
+    info:
+      path: SlouchAlertWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Slouch Alert
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

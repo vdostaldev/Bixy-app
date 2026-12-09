@@ -1,0 +1,227 @@
+import Combine
+import Foundation
+import SwiftData
+import UIKit
+
+/// Live tilt readout, kept separate so that only the view showing it re-renders.
+final class LiveTilt: ObservableObject {
+    @Published var degrees: Double?
+}
+
+/// Coordinates motion, audio, notifications, the Live Activity and storage.
+/// Used from the main thread only.
+final class SessionController: ObservableObject {
+    @Published private(set) var isRunning = false
+    @Published private(set) var state: PostureState = .upright
+    @Published private(set) var connected = false
+    @Published private(set) var calibrated = false
+    @Published private(set) var sessionStart: Date?
+    @Published private(set) var breakEnds: Date?
+    @Published private(set) var slouchCount = 0
+    @Published var message: String?
+
+    let liveTilt = LiveTilt()
+    var pose: HeadPoseStore { engine.pose }
+    var motionAvailable: Bool { engine.isAvailable }
+
+    private let engine = MotionEngine()
+    private let audio = AudioController()
+    private let notifier = AlertNotifier()
+    private let liveActivity = LiveActivityController()
+    private let context: ModelContext
+    private var currentRecord: SessionRecord?
+    private var lastSave = Date.distantPast
+    private var isForeground = true
+    private var previewWanted = false
+
+    init(context: ModelContext) {
+        self.context = context
+
+        engine.onSnapshot = { [weak self] in self?.apply($0) }
+        engine.onAlert = { [weak self] in self?.alert() }
+        engine.onAutoStop = { [weak self] in
+            self?.stop()
+            self?.message = "Session stopped: AirPods were disconnected for too long."
+        }
+        engine.onTilt = { [weak self] in self?.liveTilt.degrees = $0 }
+        audio.onResume = { [weak self] in self?.engine.restartUpdates() }
+
+        liveActivity.endStaleActivities()
+    }
+
+    // MARK: Session
+
+    func start() {
+        guard !isRunning else { return }
+        guard engine.isAvailable else {
+            message = "Head tracking is not available on this device."
+            return
+        }
+        engine.setMode(.preview)
+        calibrateWithRetry { [weak self] ok in
+            guard let self else { return }
+            guard ok else {
+                self.message = "Put in your AirPods, sit tall, then tap Start."
+                self.updateEngineMode()
+                return
+            }
+            self.beginSession()
+        }
+    }
+
+    private func beginSession() {
+        let now = Date()
+        isRunning = true
+        calibrated = true
+        sessionStart = now
+        slouchCount = 0
+        breakEnds = nil
+        state = .upright
+
+        let record = SessionRecord(start: now)
+        context.insert(record)
+        currentRecord = record
+        save(force: true)
+
+        notifier.requestAuthorizationIfNeeded()
+        audio.start()
+        engine.setMode(.session)
+        liveActivity.start(sessionStart: now, state: activityState())
+    }
+
+    func stop() {
+        guard isRunning else { return }
+        isRunning = false
+        engine.setMode(previewWanted && isForeground ? .preview : .idle)
+        audio.stop()
+        liveActivity.end()
+        notifier.clearDelivered()
+
+        if let record = currentRecord {
+            record.end = Date()
+            if record.trackedSeconds < 30 {
+                context.delete(record)
+            }
+        }
+        save(force: true)
+        currentRecord = nil
+        sessionStart = nil
+        breakEnds = nil
+        state = .upright
+    }
+
+    func calibrate() {
+        engine.setMode(isRunning ? .session : .preview)
+        calibrateWithRetry { [weak self] ok in
+            guard let self else { return }
+            if ok {
+                self.calibrated = true
+                self.message = nil
+            } else {
+                self.message = "Connect your AirPods to calibrate."
+            }
+            self.updateEngineMode()
+        }
+    }
+
+    /// Motion updates may have just started, so give the first sample a moment.
+    private func calibrateWithRetry(_ completion: @escaping (Bool) -> Void) {
+        engine.calibrate { [weak self] ok in
+            guard let self else { return }
+            if ok {
+                completion(true)
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                    self.engine.calibrate(completion: completion)
+                }
+            }
+        }
+    }
+
+    func takeBreak(minutes: Int) {
+        guard isRunning else { return }
+        engine.startBreak(until: Date().addingTimeInterval(TimeInterval(minutes * 60)))
+    }
+
+    func endBreak() {
+        engine.endBreak()
+    }
+
+    func previewChime() {
+        let volume = Float(UserDefaults.standard.double(forKey: SettingsKey.chimeVolume))
+        audio.playChime(volume: volume)
+    }
+
+    // MARK: Lifecycle
+
+    /// Called from the scene phase. Background: no UI work, preview motion stops.
+    func setForeground(_ foreground: Bool) {
+        isForeground = foreground
+        engine.setUIActive(foreground)
+        updateEngineMode()
+        if foreground {
+            notifier.clearDelivered()
+            save(force: false)
+        } else {
+            save(force: true)
+        }
+    }
+
+    /// The Home tab shows the live head even before a session starts.
+    func setPreviewWanted(_ wanted: Bool) {
+        previewWanted = wanted
+        updateEngineMode()
+    }
+
+    private func updateEngineMode() {
+        if isRunning {
+            engine.setMode(.session)
+        } else {
+            engine.setMode(previewWanted && isForeground ? .preview : .idle)
+        }
+    }
+
+    // MARK: Engine output
+
+    private func apply(_ snap: MotionEngine.Snapshot) {
+        connected = snap.connected
+        if snap.calibrated { calibrated = true }
+        guard isRunning else { return }
+
+        state = snap.state
+        slouchCount = snap.slouchCount
+        breakEnds = snap.breakEnds
+
+        if let record = currentRecord {
+            record.uprightSeconds = snap.uprightSeconds
+            record.slouchSeconds = snap.slouchSeconds
+            record.slouchCount = snap.slouchCount
+            record.end = Date()
+        }
+        save(force: false)
+        liveActivity.update(activityState())
+    }
+
+    private func activityState() -> PostureActivityAttributes.ContentState {
+        PostureActivityAttributes.ContentState(state: state, slouchCount: slouchCount, breakEnds: breakEnds)
+    }
+
+    private func alert() {
+        guard isRunning else { return }
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: SettingsKey.chimeEnabled) {
+            audio.playChime(volume: Float(defaults.double(forKey: SettingsKey.chimeVolume)))
+        }
+        notifier.postSlouchAlert()
+    }
+
+    private func save(force: Bool) {
+        guard force || Date().timeIntervalSince(lastSave) > 60 else { return }
+        lastSave = Date()
+        do {
+            try context.save()
+        } catch {
+            NSLog("Save failed: \(error.localizedDescription)")
+        }
+    }
+}
