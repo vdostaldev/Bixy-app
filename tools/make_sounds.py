@@ -2,7 +2,7 @@
 """Generates the bundled sounds, all in one "glass" style:
 
   chime.wav           slouch alert: a clear high ding, then a fifth below
-  chime_urgent.wav    third reminder in a row: two quick rising triplets, brighter
+  chime_urgent.wav    third reminder in a row: a bright double ding, louder
   sfx_tick.wav        calibration hold, once per second (very soft)
   sfx_calibrated.wav  baseline saved: two quick notes going up
   sfx_start.wav       session started: soft rising pair
@@ -92,13 +92,12 @@ def main():
     brk_end = at(glass(B5, 0.9, 1.8), 0, 1.0) + 0.8 * at(glass(B5, 0.9, 1.8), 0.13, 1.0)
     write("sfx_break_end.wav", finish(reverb(brk_end), 0.24))
 
-    # Urgent: same glass, but two quick rising triplets an octave up, louder.
-    A6, Cs7, E7 = 1760.0, 2217.46, 2637.02
-    urgent = np.zeros(int(1.9 * SR))
-    for offset in (0.0, 0.55):
-        for k, (f, a) in enumerate([(A6, 0.8), (Cs7, 0.85), (E7, 1.0)]):
-            urgent += a * at(glass(f, 1.3, 1.6), offset + k * 0.085, 1.9)
-    urgent += 0.5 * at(glass(A5, 1.9, 1.0), 0.0, 1.9)  # low body under the strikes
+    # Urgent: two loud, bright dings (B6 over E6), struck twice.
+    B6 = 1975.5
+    urgent = np.zeros(int(2.0 * SR))
+    for offset in (0.0, 0.45):
+        urgent += at(glass(B6, 1.6, 1.1), offset, 2.0)
+        urgent += 0.6 * at(glass(E6, 1.6, 1.1), offset + 0.05, 2.0)
     write("chime_urgent.wav", finish(reverb(urgent), 0.62, 0.25))
 
     write("silence.wav", np.zeros(SR))
