@@ -65,6 +65,16 @@ The Home screen shows the head and shoulders in near-profile through a
 telephoto camera (far away, narrow lens), so there is no wide-angle distortion.
 The chest continues behind the blurred control panel.
 
+## Auto start
+
+With the app open, putting in your AirPods asks whether to start a session
+(Settings, "Ask when AirPods connect"). A closed app can't notice AirPods
+connecting, so for that the app adds a **Start Slouch Session** action to
+Shortcuts (no extra entitlement needed). Set it up once:
+Shortcuts, Automation, +, Bluetooth, choose your AirPods, Is Connected, then
+add the action. With "Run After Confirmation" iOS asks each time; with
+"Run Immediately" the app opens straight into calibration.
+
 ## Liquid Glass
 
 CI builds with Xcode 26 when the runner has it. On iOS 26 the tab bar, sliders,

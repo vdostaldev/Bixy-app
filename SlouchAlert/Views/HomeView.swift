@@ -49,6 +49,16 @@ struct HomeView: View {
             }
         }
         .background(Color(uiColor: HeadRig.background).ignoresSafeArea())
+        .alert(
+            "AirPods connected",
+            isPresented: Binding(
+                get: { controller.offerStart && isVisible },
+                set: { if !$0 { controller.offerStart = false } }),
+            actions: {
+                Button("Start session") { controller.start() }
+                Button("Not now", role: .cancel) {}
+            },
+            message: { Text("Start tracking your posture?") })
     }
 
     private var statusAndControls: some View {

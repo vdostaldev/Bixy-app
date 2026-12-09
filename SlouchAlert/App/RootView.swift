@@ -38,6 +38,10 @@ struct RootView: View {
             // Recalibrate from Settings: the guided steps are shown on Home.
             if calibrating { tab = .home }
         }
+        .onReceive(NotificationCenter.default.publisher(for: StartRequest.notification)) { _ in
+            handleStartRequest()
+        }
+        .onAppear { handleStartRequest() }
         .onChange(of: tab) { _, newTab in
             controller.setPreviewWanted(newTab == .home && scenePhase == .active)
         }
@@ -48,5 +52,13 @@ struct RootView: View {
                 set: { if !$0 { controller.message = nil } }),
             actions: { Button("OK", role: .cancel) {} },
             message: { Text(controller.message ?? "") })
+    }
+
+    /// Shortcuts or an automation asked for a session.
+    private func handleStartRequest() {
+        guard StartRequest.pending else { return }
+        StartRequest.pending = false
+        tab = .home
+        if !controller.isRunning { controller.start() }
     }
 }

@@ -27,6 +27,8 @@ final class SessionController: ObservableObject {
     @Published private(set) var slouchCount = 0
     @Published private(set) var calibrationPhase: CalibrationPhase?
     @Published var message: String?
+    /// AirPods just connected while idle with the app open: offer a session.
+    @Published var offerStart = false
 
     let liveTilt = LiveTilt()
     var pose: HeadPoseStore { engine.pose }
@@ -44,6 +46,7 @@ final class SessionController: ObservableObject {
     private var demo = false
     private var startAfterCalibration = false
     private var lastTickSecond: Int?
+    private var lastOffer = Date.distantPast
 
     init(context: ModelContext) {
         self.context = context
@@ -65,6 +68,7 @@ final class SessionController: ObservableObject {
 
     /// Guided calibration first; the session begins once the baseline is saved.
     func start() {
+        offerStart = false
         guard !isRunning else { return }
         beginCalibration(thenStart: true)
     }
@@ -262,7 +266,18 @@ final class SessionController: ObservableObject {
 
     private func apply(_ snap: MotionEngine.Snapshot) {
         if demo { return }
+        let wasConnected = connected
         connected = snap.connected
+        if !snap.connected {
+            offerStart = false
+        } else if !wasConnected, !isRunning, calibrationPhase == nil, isForeground,
+                  UserDefaults.standard.bool(forKey: SettingsKey.askOnConnect),
+                  Date().timeIntervalSince(lastOffer) > 600 {
+            // At most every 10 minutes, so tab switches or a brief dropout
+            // don't ask again.
+            lastOffer = Date()
+            offerStart = true
+        }
         if snap.calibrated { calibrated = true }
         guard isRunning else { return }
 

@@ -12,6 +12,7 @@ enum SettingsKey {
     static let soundEffectsEnabled = "soundEffectsEnabled"
     static let autoStopMinutes = "autoStopMinutes"
     static let invertTilt = "invertTilt"
+    static let askOnConnect = "askToStartOnConnect"
 }
 
 enum SettingsDefault {
@@ -25,6 +26,7 @@ enum SettingsDefault {
     static let soundEffectsEnabled = true
     static let autoStopMinutes = 10.0
     static let invertTilt = false
+    static let askOnConnect = true
 }
 
 struct DetectorConfig: Equatable {
@@ -51,6 +53,7 @@ extension UserDefaults {
             SettingsKey.delay: SettingsDefault.delay,
             SettingsKey.cooldown: SettingsDefault.cooldown,
             SettingsKey.chimeEnabled: SettingsDefault.chimeEnabled,
+            SettingsKey.askOnConnect: SettingsDefault.askOnConnect,
             SettingsKey.chimeVolume: SettingsDefault.chimeVolume,
             SettingsKey.notificationsEnabled: SettingsDefault.notificationsEnabled,
             SettingsKey.hapticsEnabled: SettingsDefault.hapticsEnabled,

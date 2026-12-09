@@ -13,6 +13,7 @@ struct SettingsView: View {
     @AppStorage(SettingsKey.soundEffectsEnabled) private var soundEffectsEnabled = SettingsDefault.soundEffectsEnabled
     @AppStorage(SettingsKey.autoStopMinutes) private var autoStopMinutes = SettingsDefault.autoStopMinutes
     @AppStorage(SettingsKey.invertTilt) private var invertTilt = SettingsDefault.invertTilt
+    @AppStorage(SettingsKey.askOnConnect) private var askOnConnect = SettingsDefault.askOnConnect
 
     var body: some View {
         NavigationStack {
@@ -61,6 +62,14 @@ struct SettingsView: View {
                     Text("Session")
                 } footer: {
                     Text("Recalibrate opens Home: sit tall and hold still for 3 seconds. The session stops by itself when your AirPods have been disconnected this long.")
+                }
+
+                Section {
+                    Toggle("Ask when AirPods connect", isOn: $askOnConnect)
+                } header: {
+                    Text("Auto start")
+                } footer: {
+                    Text("With the app open, putting in your AirPods asks you to start a session. To be asked even when the app is closed: in the Shortcuts app, open Automation, tap +, choose Bluetooth, pick your AirPods and \"Is Connected\", then add the \"Start Slouch Session\" action. Choose \"Run After Confirmation\" to get a prompt each time.")
                 }
 
                 Section {
