@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel  # arm64 pool often has no capacity
     timeout-minutes: 40
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
