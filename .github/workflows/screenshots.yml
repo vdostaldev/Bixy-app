@@ -71,12 +71,20 @@ jobs:
             sleep 8
             xcrun simctl io "$UDID" screenshot "shots/$1.png"
           }
+          shoot 0-home-not-started-first home idle
+          sleep 12
+          xcrun simctl io "$UDID" screenshot "shots/0b-home-not-started-20s.png"
+          xcrun simctl spawn "$UDID" log show --last 2m --style compact \
+            --predicate 'process == "SlouchAlert"' > shots/idle-log.txt 2>&1 || true
           shoot 1-home-sitting-tall home upright
           shoot 2-home-slouching home slouching
           shoot 3-home-on-break home break
           shoot 4-home-not-started home idle
           shoot 5-progress progress upright
           shoot 6-settings settings upright
+          xcrun simctl spawn "$UDID" log show --last 3m --style compact \
+            --predicate 'process == "SlouchAlert"' > shots/all-log.txt 2>&1 || true
+          cp ~/Library/Logs/DiagnosticReports/SlouchAlert* shots/ 2>/dev/null || true
           ls -la shots
 
       - uses: actions/upload-artifact@v4
