@@ -35,6 +35,9 @@ def main():
 
     # Clean straight cut through the chest, then drop the stand's rod.
     m = trimesh.intersections.slice_mesh_plane(m, plane_normal=[0, 1, 0], plane_origin=[0, CUT_Y, 0])
+    # The slice adds unwelded vertices along the cut; weld them before keeping
+    # the largest piece, or the edge triangles get dropped (jagged edge).
+    m.merge_vertices(digits_vertex=5)
     c = m.triangles_center
     rod = (c[:, 1] < -0.40) & (np.abs(c[:, 0]) < 0.11) & (c[:, 2] < -0.12) & (c[:, 2] > -0.40)
     m.update_faces(~rod)
