@@ -7,12 +7,29 @@ struct HomeView: View {
     let isVisible: Bool
     var openProgress: () -> Void = {}
 
+    /// Top of the control panel and the full screen height, in global points.
+    @State private var panelTop: CGFloat = 0
+    @State private var screenHeight: CGFloat = 0
+
+    private var openFraction: CGFloat {
+        guard screenHeight > 0, panelTop > 0 else { return 0.62 }
+        return min(max(panelTop / screenHeight, 0.3), 0.95)
+    }
+
     var body: some View {
         ZStack {
-            // Full screen: the bust's head and shoulders sit in the open area,
-            // the chest continues behind the blurred control panel.
-            HeadSceneView(pose: controller.pose, isActive: isVisible)
+            // Full screen: the head sits in the middle of the open area above
+            // the controls; the chest continues behind the blurred panel.
+            HeadSceneView(pose: controller.pose, isActive: isVisible, openFraction: openFraction)
                 .ignoresSafeArea()
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear
+                            .onAppear { screenHeight = proxy.size.height }
+                            .onChange(of: proxy.size.height) { _, h in screenHeight = h }
+                    }
+                    .ignoresSafeArea()
+                }
 
             VStack(spacing: 0) {
                 HStack {
@@ -46,6 +63,14 @@ struct HomeView: View {
                     }
                 }
                 .background(alignment: .top) { PanelBlur() }
+                .background {
+                    GeometryReader { proxy in
+                        let top = proxy.frame(in: .global).minY
+                        Color.clear
+                            .onAppear { panelTop = top }
+                            .onChange(of: top) { _, t in panelTop = t }
+                    }
+                }
             }
         }
         .background(Color(uiColor: HeadRig.background).ignoresSafeArea())

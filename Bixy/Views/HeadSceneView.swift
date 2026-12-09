@@ -8,6 +8,8 @@ import simd
 struct HeadSceneView: UIViewRepresentable {
     let pose: HeadPoseStore
     var isActive: Bool
+    /// Share of the view's height above the control panel (0...1).
+    var openFraction: CGFloat = 0.62
 
     func makeCoordinator() -> HeadRenderer {
         HeadRenderer(pose: pose)
@@ -25,11 +27,13 @@ struct HeadSceneView: UIViewRepresentable {
         view.allowsCameraControl = false
         view.isUserInteractionEnabled = false
         view.wantsPlaying = isActive
+        view.openFraction = openFraction
         return view
     }
 
     func updateUIView(_ view: HeadSCNView, context: Context) {
         view.wantsPlaying = isActive
+        view.openFraction = openFraction
     }
 
     static func dismantleUIView(_ view: HeadSCNView, coordinator: HeadRenderer) {
@@ -47,6 +51,10 @@ struct HeadSceneView: UIViewRepresentable {
 final class HeadSCNView: SCNView {
     var wantsPlaying = false {
         didSet { if wantsPlaying != oldValue { refresh(restart: false) } }
+    }
+
+    var openFraction: CGFloat = 0.62 {
+        didSet { if openFraction != oldValue { reframe(animated: true) } }
     }
 
     private var observers: [NSObjectProtocol] = []
@@ -78,10 +86,16 @@ final class HeadSCNView: SCNView {
     override func layoutSubviews() {
         super.layoutSubviews()
         // First real size: frame the bust for this shape and draw a frame.
-        if bounds.width > 0, bounds.height > 0 {
-            HeadRig.shared.frame(aspect: Float(bounds.width / bounds.height))
-            setNeedsDisplay()
-        }
+        reframe(animated: false)
+        if bounds.width > 0, bounds.height > 0 { setNeedsDisplay() }
+    }
+
+    private func reframe(animated: Bool) {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        HeadRig.shared.frame(
+            aspect: Float(bounds.width / bounds.height),
+            openFraction: Float(openFraction),
+            animated: animated)
     }
 
     private var canPlay: Bool {

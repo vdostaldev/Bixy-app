@@ -172,10 +172,10 @@ final class HeadRig {
     private static let cameraDistance: Float = 14
     /// Slightly below eye level, looking a touch up.
     private static let cameraPitch: Float = 0.04
-    /// Top of the head, in model units.
-    private static let headTop: Float = 0.85
-    /// Where the top of the head sits, as a fraction of the view height from the top.
-    private static let headTopFraction: Float = 0.26
+    /// Middle of the head (top of the skull 0.85, chin -0.35), in model units.
+    private static let headMiddle: Float = 0.25
+    private var aspect: Float = 393.0 / 852.0
+    private var openFraction: Float = 0.62
 
     private func setUpCamera() {
         let camera = SCNCamera()
@@ -190,16 +190,27 @@ final class HeadRig {
         camera.zFar = 22
         cameraNode.camera = camera
         scene.rootNode.addChildNode(cameraNode)
-        frame(aspect: 393.0 / 852.0)
+        placeCamera()
     }
 
-    /// Places the camera so the top of the head sits about a quarter of the way
-    /// down the view, whatever the screen's shape. `aspect` is width / height.
-    func frame(aspect: Float) {
-        guard aspect > 0.1 else { return }
+    /// Frames the head in the middle of the open area above the controls.
+    /// `aspect` is the view's width / height; `openFraction` is how much of the
+    /// view's height, from the top, is not covered by the control panel.
+    func frame(aspect: Float, openFraction: Float, animated: Bool = false) {
+        guard aspect > 0.1, openFraction > 0.2 else { return }
+        guard abs(aspect - self.aspect) > 0.001 || abs(openFraction - self.openFraction) > 0.002 else { return }
+        self.aspect = aspect
+        self.openFraction = openFraction
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = animated ? 0.35 : 0
+        placeCamera()
+        SCNTransaction.commit()
+    }
+
+    private func placeCamera() {
         let visibleHeight = Self.viewWidth / aspect
-        // Top of the head at `headTopFraction` of the height from the top.
-        let centerY = Self.headTop - (0.5 - Self.headTopFraction) * visibleHeight
+        // The middle of the head sits at half the open height from the top.
+        let centerY = Self.headMiddle - (0.5 - openFraction / 2) * visibleHeight
         // Head slightly right of centre, face toward the open space on the left.
         let centerX: Float = -0.142
         let d = Self.cameraDistance
