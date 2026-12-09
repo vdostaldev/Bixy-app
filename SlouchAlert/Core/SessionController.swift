@@ -93,6 +93,7 @@ final class SessionController: ObservableObject {
         guard isRunning else { return }
         cancelCalibration()
         Haptics.shared.sessionStop()
+        playEffect(.sessionStop)
         isRunning = false
         engine.setMode(previewWanted && isForeground ? .preview : .idle)
         audio.stop()
@@ -155,6 +156,7 @@ final class SessionController: ObservableObject {
             if secondsLeft != lastTickSecond {
                 lastTickSecond = secondsLeft
                 Haptics.shared.calibrationTick()
+                playEffect(.tick)
             }
         case .done:
             calibrationPhase = nil
@@ -164,9 +166,9 @@ final class SessionController: ObservableObject {
             if startAfterCalibration {
                 startAfterCalibration = false
                 beginSession()
-            }
-            if UserDefaults.standard.bool(forKey: SettingsKey.chimeEnabled) {
-                previewChime()
+                playEffect(.sessionStart)
+            } else {
+                playEffect(.calibrated)
             }
             updateEngineMode()
         case .failed:
@@ -184,6 +186,13 @@ final class SessionController: ObservableObject {
 
     func endBreak() {
         engine.endBreak()
+    }
+
+    /// UI sound at the chime volume, if sound effects are on.
+    private func playEffect(_ effect: SoundEffect) {
+        let defaults = UserDefaults.standard
+        guard defaults.bool(forKey: SettingsKey.soundEffectsEnabled) else { return }
+        audio.playEffect(effect, volume: Float(defaults.double(forKey: SettingsKey.chimeVolume)))
     }
 
     func previewChime() {
@@ -265,8 +274,10 @@ final class SessionController: ObservableObject {
 
         if !wasOnBreak && breakEnds != nil {
             Haptics.shared.breakStart()
+            playEffect(.breakStart)
         } else if wasOnBreak && breakEnds == nil {
             Haptics.shared.breakEnd()
+            playEffect(.breakEnd)
         } else if oldState == .slouching && state == .upright {
             Haptics.shared.backUpright()
         }

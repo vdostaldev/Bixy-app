@@ -1,8 +1,18 @@
 import AVFoundation
 import Foundation
 
+/// Short UI sounds (tools/make_sounds.py), all in the same glass style as the chime.
+enum SoundEffect: String, CaseIterable {
+    case tick = "sfx_tick"
+    case calibrated = "sfx_calibrated"
+    case sessionStart = "sfx_start"
+    case sessionStop = "sfx_stop"
+    case breakStart = "sfx_break_start"
+    case breakEnd = "sfx_break_end"
+}
+
 /// Keeps the app alive in the background with a silent loop (mixed with any
-/// other audio, so music keeps playing) and plays the alert chime.
+/// other audio, so music keeps playing) and plays the alert chime and effects.
 final class AudioController {
     /// Called on the main thread after an interruption ends or the route changes,
     /// so motion updates can be restarted too.
@@ -10,6 +20,7 @@ final class AudioController {
 
     private var silentPlayer: AVAudioPlayer?
     private var chimePlayer: AVAudioPlayer?
+    private var effectPlayers: [SoundEffect: AVAudioPlayer] = [:]
     private var isRunning = false
     private var observers: [NSObjectProtocol] = []
 
@@ -29,7 +40,11 @@ final class AudioController {
         silentPlayer?.stop()
         chimePlayer?.stop()
         silentPlayer = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        // Let a stop sound finish before giving the audio session back.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, !self.isRunning else { return }
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     func playChime(volume: Float) {
@@ -39,6 +54,23 @@ final class AudioController {
             configureSession()
         }
         guard let player = chimePlayer else { return }
+        player.volume = max(0, min(1, volume))
+        player.currentTime = 0
+        player.play()
+    }
+
+    func playEffect(_ effect: SoundEffect, volume: Float) {
+        if !isRunning { configureSession() }
+        let player: AVAudioPlayer
+        if let cached = effectPlayers[effect] {
+            player = cached
+        } else {
+            guard let url = Bundle.main.url(forResource: effect.rawValue, withExtension: "wav"),
+                  let made = try? AVAudioPlayer(contentsOf: url) else { return }
+            made.prepareToPlay()
+            effectPlayers[effect] = made
+            player = made
+        }
         player.volume = max(0, min(1, volume))
         player.currentTime = 0
         player.play()
