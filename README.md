@@ -50,9 +50,16 @@ you'd have to unzip in Files first.
 
 ## 3D model
 
-The bust (a male torso with AirPods in both ears) was supplied as a GLB for this
-project. Its source and licence are not recorded here yet: if the licence asks
-for credit, add it to this section and to the About line in Settings.
+**Body:** "Body Male – Realistic" from the Human Base Meshes bundle v1.4.1 by
+Blender Studio and community contributors, **CC0** (public domain, no credit
+required; credited anyway). https://www.blender.org/download/demo-files/
+(Asset Bundles section). Changes: posed, cut below the chest, re-centred and
+re-scaled, earbuds placed in the ears.
+
+**Earbuds:** an AirPods Pro 3 model in Sketchfab's download format. Its author
+and licence are **not known yet** (the download had no licence file). Before
+sharing the app beyond personal use, look up its Sketchfab page and add the
+credit here and in Settings, or replace it.
 
 `tools/prepare_model.py` turns the GLB into the files in
 `SlouchAlert/Resources/Models/`: `Bust.mesh` (the body, cut below the chest,

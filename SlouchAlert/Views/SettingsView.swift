@@ -82,7 +82,7 @@ struct SettingsView: View {
 
                 Section("About") {
                     Label("All data stays on this iPhone.", systemImage: "lock")
-                    Label("3D model: credits in the README.", systemImage: "cube")
+                    Label("Body model: Human Base Meshes by Blender Studio, CC0.", systemImage: "cube")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
