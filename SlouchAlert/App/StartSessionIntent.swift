@@ -16,9 +16,9 @@ enum StartRequest {
 /// Shortcuts action. Pair it with a Shortcuts automation ("When AirPods
 /// connect") to be asked to start a session every time you put them in.
 struct StartSessionIntent: AppIntent {
-    static var title: LocalizedStringResource = "Start Slouch Session"
+    static var title: LocalizedStringResource = "Start Bixy Session"
     static var description = IntentDescription(
-        "Opens Slouch Alert and starts a session. You sit tall and hold still for a moment to calibrate first.")
+        "Opens Bixy and starts a session. You sit tall and hold still for a moment to calibrate first.")
     static var openAppWhenRun: Bool = true
 
     @MainActor

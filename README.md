@@ -1,4 +1,4 @@
-# Slouch Alert
+# Bixy
 
 A personal iOS app that uses AirPods head tracking to notice when you slouch,
 mainly while sitting as a passenger in a car. When your head stays tilted
@@ -18,16 +18,16 @@ by GitHub Actions on a macOS runner.
 - **Automatic:** every push to `main` builds.
 - **Manual:** on GitHub, open **Actions → Build IPA → Run workflow**.
 
-Each successful run produces an unsigned `SlouchAlert.ipa`:
+Each successful run produces an unsigned `Bixy.ipa`:
 
 - attached to a new release under **Releases** (tag `build-N`, newest marked *Latest*)
-- uploaded as the workflow artifact `SlouchAlert-ipa` (zipped, kept 14 days)
+- uploaded as the workflow artifact `Bixy-ipa` (zipped, kept 14 days)
 
 ## Download on the iPhone
 
 1. In Safari on the iPhone, sign in to GitHub. This is required if the repository is private.
 2. Open the repository, then **Releases**, then the latest `build-N`.
-3. Tap `SlouchAlert.ipa` to download it to Files.
+3. Tap `Bixy.ipa` to download it to Files.
 
 The release is the easiest route. Workflow artifacts arrive as a `.zip` that
 you'd have to unzip in Files first.
@@ -35,8 +35,8 @@ you'd have to unzip in Files first.
 ## Install with SideStore
 
 1. Open SideStore, then **My Apps**, then **+**.
-2. Pick `SlouchAlert.ipa` from Files. SideStore signs it with your Apple ID.
-3. Open Slouch Alert. Allow **Motion & Fitness**, then **Notifications**
+2. Pick `Bixy.ipa` from Files. SideStore signs it with your Apple ID.
+3. Open Bixy. Allow **Motion & Fitness**, then **Notifications**
    (asked when you first tap Start).
 4. Refresh in SideStore at least every 7 days, which is the free Apple ID limit.
 
@@ -79,7 +79,7 @@ The chest continues behind the blurred control panel.
 
 With the app open, putting in your AirPods asks whether to start a session
 (Settings, "Ask when AirPods connect"). A closed app can't notice AirPods
-connecting, so for that the app adds a **Start Slouch Session** action to
+connecting, so for that the app adds a **Start Bixy Session** action to
 Shortcuts (no extra entitlement needed). Set it up once:
 Shortcuts, Automation, +, Bluetooth, choose your AirPods, Is Connected, then
 add the action. With "Run After Confirmation" iOS asks each time; with

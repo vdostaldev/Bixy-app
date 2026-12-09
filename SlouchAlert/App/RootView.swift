@@ -46,7 +46,7 @@ struct RootView: View {
             controller.setPreviewWanted(newTab == .home && scenePhase == .active)
         }
         .alert(
-            "Slouch Alert",
+            "Bixy",
             isPresented: Binding(
                 get: { controller.message != nil },
                 set: { if !$0 { controller.message = nil } }),

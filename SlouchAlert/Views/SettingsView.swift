@@ -69,7 +69,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Auto start")
                 } footer: {
-                    Text("With the app open, putting in your AirPods asks you to start a session. To be asked even when the app is closed: in the Shortcuts app, open Automation, tap +, choose Bluetooth, pick your AirPods and \"Is Connected\", then add the \"Start Slouch Session\" action. Choose \"Run After Confirmation\" to get a prompt each time.")
+                    Text("With the app open, putting in your AirPods asks you to start a session. To be asked even when the app is closed: in the Shortcuts app, open Automation, tap +, choose Bluetooth, pick your AirPods and \"Is Connected\", then add the \"Start Bixy Session\" action. Choose \"Run After Confirmation\" to get a prompt each time.")
                 }
 
                 Section {

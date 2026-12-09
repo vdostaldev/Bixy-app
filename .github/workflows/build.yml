@@ -73,14 +73,14 @@ jobs:
           rm -rf Payload
           mkdir Payload
           cp -R "$APP" Payload/
-          zip -qry SlouchAlert.ipa Payload
-          ls -lh SlouchAlert.ipa
+          zip -qry Bixy.ipa Payload
+          ls -lh Bixy.ipa
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SlouchAlert-ipa
-          path: SlouchAlert.ipa
+          name: Bixy-ipa
+          path: Bixy.ipa
           retention-days: 14
 
       - name: Attach to GitHub Release
@@ -88,9 +88,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" SlouchAlert.ipa \
+          gh release create "$TAG" Bixy.ipa \
             --target "$GITHUB_SHA" \
-            --title "Slouch Alert build ${{ github.run_number }}" \
+            --title "Bixy build ${{ github.run_number }}" \
             --notes "Unsigned build of ${GITHUB_SHA::7}. Install with SideStore." \
             --latest
 

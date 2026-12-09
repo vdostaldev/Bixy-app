@@ -137,7 +137,7 @@ final class SessionController: ObservableObject {
             return
         }
         guard engine.isAuthorized else {
-            message = "Allow Motion & Fitness for Slouch Alert in the Settings app (Privacy & Security), then try again."
+            message = "Allow Motion & Fitness for Bixy in the Settings app (Privacy & Security), then try again."
             return
         }
         startAfterCalibration = thenStart
