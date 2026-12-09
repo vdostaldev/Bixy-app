@@ -30,7 +30,7 @@ enum PostureState: String, Codable, Hashable {
     var symbol: String {
         switch self {
         case .upright: return "checkmark.circle.fill"
-        case .slouching: return "exclamationmark.circle.fill"
+        case .slouching: return "exclamationmark.triangle.fill"
         case .onBreak: return "pause.circle.fill"
         case .disconnected: return "airpodspro"
         }

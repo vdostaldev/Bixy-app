@@ -9,6 +9,9 @@ import Foundation
 /// 3. A slouch is confirmed only after the filtered tilt stays above the
 ///    threshold continuously for the full delay. It clears with hysteresis.
 /// 4. Alerts repeat while slouching, at most once per cooldown.
+/// 5. For display only (status pill, Live Activity) a faster filter flags a
+///    lean after a short time, and clears both the lean and a confirmed slouch
+///    as soon as the head is back up, so the indicators react quickly.
 final class PostureDetector {
     enum Event {
         case becameSlouching
@@ -21,18 +24,27 @@ final class PostureDetector {
     private(set) var baselinePitch: Double?
     private(set) var isSlouching = false
     private(set) var tiltDegrees: Double = 0
+    /// Tilted past the threshold for a short while (display only, no alert).
+    private(set) var isLeaning = false
+
+    /// What the status indicators show.
+    var showsSlouch: Bool { isSlouching || isLeaning }
 
     private var filtered: Double?
     private var lastTime: TimeInterval?
     private var spikeUntil: TimeInterval = 0
     private var aboveSince: TimeInterval?
+    private var fast: Double?
+    private var fastAboveSince: TimeInterval?
     private var lastAlert: TimeInterval = -.greatestFiniteMagnitude
 
     // Tuning
     private let filterTimeConstant: TimeInterval = 0.8
     private let spikeRate: Double = 1.5          // rad/s
     private let spikeHoldOff: TimeInterval = 0.4
-    private let hysteresisDegrees: Double = 3
+    private let hysteresisDegrees: Double = 2
+    private let fastTimeConstant: TimeInterval = 0.3
+    private let leanDelay: TimeInterval = 1.5
 
     init(config: DetectorConfig) {
         self.config = config
@@ -50,8 +62,11 @@ final class PostureDetector {
         filtered = nil
         lastTime = nil
         aboveSince = nil
+        fast = nil
+        fastAboveSince = nil
         spikeUntil = 0
         isSlouching = false
+        isLeaning = false
         tiltDegrees = 0
     }
 
@@ -88,18 +103,41 @@ final class PostureDetector {
         } else {
             filtered = raw
         }
+        if let f = fast {
+            let alpha = dt / (fastTimeConstant + dt)
+            fast = f + (raw - f) * alpha
+        } else {
+            fast = raw
+        }
         let tilt = filtered ?? raw
+        let quick = fast ?? raw
         tiltDegrees = tilt
 
         var events: [Event] = []
+        let threshold = config.thresholdDegrees
+        let clearLevel = threshold - hysteresisDegrees
 
-        if tilt >= config.thresholdDegrees {
+        // Confirmed slouch: slow filter, full delay.
+        if tilt >= threshold {
             if aboveSince == nil { aboveSince = time }
             if !isSlouching, let since = aboveSince, time - since >= config.delay {
                 isSlouching = true
                 events.append(.becameSlouching)
             }
-        } else if tilt < config.thresholdDegrees - hysteresisDegrees {
+        } else if tilt < clearLevel {
+            aboveSince = nil
+        }
+
+        // Display lean: fast filter, short delay.
+        if quick >= threshold {
+            if fastAboveSince == nil { fastAboveSince = time }
+            if let since = fastAboveSince, time - since >= min(leanDelay, config.delay) {
+                isLeaning = true
+            }
+        } else if quick < clearLevel {
+            fastAboveSince = nil
+            isLeaning = false
+            // Back up: clear at once rather than waiting for the slow filter.
             aboveSince = nil
             if isSlouching {
                 isSlouching = false

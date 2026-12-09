@@ -77,9 +77,9 @@ Sounds (the glass alert chime, the matching effects for calibration, start, stop
 
 ## Test checklist
 
-- [ ] **Calibrate:** tap Start (or the scope button). It asks you to sit tall and waits until you hold still, then counts down 3 s. Move and the countdown restarts. When it finishes you hear the chime and feel a tap, and the head faces straight ahead.
+- [ ] **Calibrate:** tap Start (or the scope button). It asks you to sit tall and waits until you have been still for a second, then counts down 3 s. A small wobble is fine; a real movement restarts it. When it finishes you hear the chime and feel a tap. The 3D head stays still until then.
 - [ ] **Head follows you:** nod, turn and tilt. The 3D head mirrors you smoothly, and the shoulders stay still.
-- [ ] **Slouch alert:** start a session, lean your head forward and hold for about 8 s. You should hear a chime in the AirPods. The pill turns orange.
+- [ ] **Slouch alert:** start a session, lean your head forward. After about 1.5 s the pill and the Live Activity show the warning; hold for about 8 s and you hear the chime in the AirPods. Sit up and they return to the checkmark within a second or two.
 - [ ] **Quick glance:** look down for 2 to 3 s and back up. No alert.
 - [ ] **Locked phone:** lock the phone, slouch. You get the chime plus a notification on the lock screen.
 - [ ] **Music at the same time:** play music in another app, then start a session. The music keeps playing, and the chime plays over it.
@@ -87,7 +87,7 @@ Sounds (the glass alert chime, the matching effects for calibration, start, stop
 - [ ] **AirPods disconnect and reconnect:** take them out. The pill and Live Activity say disconnected. Put them back in and tracking resumes.
 - [ ] **Auto-stop:** leave the AirPods out longer than the auto-stop time (Settings). The session stops.
 - [ ] **Take a break:** pick 5 min. No alerts. The Live Activity shows *On break*, and tracking resumes by itself after 5 min.
-- [ ] **Live Activity:** on the lock screen and in the Dynamic Island. Shows state, session time and slouch count. It updates when you slouch or sit up.
+- [ ] **Live Activity:** on the lock screen and in the Dynamic Island. The lock screen shows state, session time and slouch count. The Dynamic Island shows a checkmark or a warning sign. Both update when you slouch or sit up.
 - [ ] **Stop:** ends motion tracking, the background audio and the Live Activity.
 - [ ] **Progress:** after a 10+ minute session, today shows in the chart and history.
 

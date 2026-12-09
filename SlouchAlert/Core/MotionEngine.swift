@@ -95,6 +95,9 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
     private let calibrationHold: Double = 3
     private let calibrationStillDegrees: Double = 3
     private let calibrationStillRate: Double = 0.4 // rad/s, smoothed
+    private let calibrationSettle: Double = 1.0     // calm before the countdown
+    private let calibrationHoldDegrees: Double = 4.5
+    private let calibrationHoldRate: Double = 0.6
     private let calibrationTimeout: Double = 60
 
     override init() {
@@ -157,22 +160,33 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
         guard var c = calibration else { return }
         c.smoothedRate = c.smoothedRate * 0.85 + rate * 0.15
 
-        let limit = calibrationStillDegrees * .pi / 180
+        // Once the countdown has begun, allow a little more wobble so a
+        // breath or a small bump does not restart it.
+        let counting = c.stillSince.map { time - $0 >= calibrationSettle } ?? false
+        let limit = (counting ? calibrationHoldDegrees : calibrationStillDegrees) * .pi / 180
+        let rateLimit = counting ? calibrationHoldRate : calibrationStillRate
         let still: Bool
         if let p0 = c.anchorPitch, let r0 = c.anchorRoll {
-            still = abs(pitch - p0) < limit && abs(roll - r0) < limit && c.smoothedRate < calibrationStillRate
+            still = abs(pitch - p0) < limit && abs(roll - r0) < limit && c.smoothedRate < rateLimit
         } else {
             still = false
         }
 
         if still {
             if c.stillSince == nil { c.stillSince = time }
+            let stillFor = time - (c.stillSince ?? time)
+            // Settle first: the countdown starts only after a second of calm.
+            if stillFor < calibrationSettle {
+                calibration = c
+                reportCalibration(.waitingForStill, force: false)
+                return
+            }
             var v = q.vector
             if c.count > 0, simd_dot(v, c.quatSum) < 0 { v = -v }
             c.quatSum += v
             c.pitchSum += pitch
             c.count += 1
-            let held = time - (c.stillSince ?? time)
+            let held = stillFor - calibrationSettle
             if held >= calibrationHold, c.count > 0 {
                 calibration = nil
                 finishCalibration(quat: simd_quatd(vector: simd_normalize(c.quatSum)), pitch: c.pitchSum / Double(c.count))
@@ -382,7 +396,7 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
             }
         }
 
-        snapshot.state = onBreak ? .onBreak : (detector.isSlouching ? .slouching : .upright)
+        snapshot.state = onBreak ? .onBreak : (detector.showsSlouch ? .slouching : .upright)
 
         let statsInterval: TimeInterval = uiActive ? 5 : 30
         if now - lastStatsPublish >= statsInterval {
@@ -396,8 +410,8 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
 
     /// Head orientation relative to the baseline, mapped into SceneKit space.
     private func updatePose(q: simd_quatd, rate: Double, dt: Double) {
-        guard var base = baseQuat else {
-            baseQuat = q // show the head facing forward until the first calibration
+        // The 3D head stays still, facing forward, until the first calibration.
+        guard detector.isCalibrated, var base = baseQuat else {
             pose.set(simd_quatf(ix: 0, iy: 0, iz: 0, r: 1))
             return
         }

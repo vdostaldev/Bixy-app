@@ -124,6 +124,6 @@ final class HeadRenderer: NSObject, SCNSceneRendererDelegate {
             target = simd_quatf(vector: -target.vector)
         }
         current = simd_normalize(simd_slerp(current, target, alpha))
-        HeadRig.shared.headBone.simdOrientation = current
+        HeadRig.shared.apply(headPose: current)
     }
 }

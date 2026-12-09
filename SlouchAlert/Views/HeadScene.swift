@@ -2,12 +2,14 @@ import SceneKit
 import UIKit
 import simd
 
-/// Builds the 3D bust: one mesh, skinned with two bones so that only the head
-/// and neck turn while the shoulders and chest stay still.
+/// Builds the 3D bust: one mesh, skinned with three bones (torso, base of the
+/// neck, top of the neck). A head rotation is split between the two neck
+/// joints, so the neck bends and the head travels forward like a real slouch
+/// instead of spinning around its own centre. Shoulders and chest stay still.
 ///
 /// Model: Resources/Models/Bust.mesh (binary), made by tools/prepare_bust.py (see README
-/// for its source and licence). Units: 5 per metre, origin at the neck pivot,
-/// Y up, facing +Z. The body continues below the screen's control panel, which
+/// for its source and licence). Units: 5 per metre, origin at the top of the
+/// neck, Y up, facing +Z. The body continues below the screen's control panel, which
 /// blurs it.
 ///
 /// Earbuds: Resources/Models/AirPod.obj, one right-ear bud already positioned
@@ -20,30 +22,48 @@ final class HeadRig {
 
     let scene = SCNScene()
     let cameraNode = SCNNode()
+    let neckBone = SCNNode()
     let headBone = SCNNode()
 
-    /// How much of each vertex follows the head: 0 below `neckBase`, 1 above
-    /// `headStart`, measured along y + `neckTilt` * z so the chin and jaw are
-    /// fully on the head while the collarbones stay put.
-    private static let neckBase: Float = -0.55
-    private static let headStart: Float = -0.05
-    private static let neckTilt: Float = 0.5
+    /// Joint positions in model units: base of the neck (C7) and top (atlas).
+    private static let neckJoint = SIMD3<Float>(0, -0.60, -0.08)
+    private static let headJoint = SIMD3<Float>(0, -0.03, -0.03)
+    /// Share of a head rotation taken by the lower neck joint.
+    private static let neckShare: Float = 0.6
+    /// Three-quarter view: the bust is turned toward the left of the screen,
+    /// so a forward slouch reads clearly in near-profile.
+    private static let bodyYaw: Float = -0.95
+
+    /// Applies the head pose (relative to the calibrated baseline), split over
+    /// the two neck joints. Called on the render thread.
+    func apply(headPose q: simd_quatf) {
+        let identity = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        let lower = simd_slerp(identity, q, Self.neckShare)
+        neckBone.simdOrientation = lower
+        headBone.simdOrientation = simd_normalize(lower.inverse * q)
+    }
 
     private init() {
         scene.background.contents = HeadRig.background
 
         let rig = SCNNode()
         rig.name = "rig"
+        rig.simdEulerAngles = SIMD3<Float>(0, Self.bodyYaw, 0)
         scene.rootNode.addChildNode(rig)
 
         let torsoBone = SCNNode()
         torsoBone.name = "torso"
         rig.addChildNode(torsoBone)
 
-        headBone.name = "head"
-        torsoBone.addChildNode(headBone) // at the origin = the neck pivot
+        neckBone.name = "neck"
+        neckBone.simdPosition = Self.neckJoint
+        torsoBone.addChildNode(neckBone)
 
-        if let mesh = Self.loadSkinnedMesh(torso: torsoBone, head: headBone) {
+        headBone.name = "head"
+        headBone.simdPosition = Self.headJoint - Self.neckJoint
+        neckBone.addChildNode(headBone)
+
+        if let mesh = Self.loadSkinnedMesh(torso: torsoBone, neck: neckBone, head: headBone) {
             rig.addChildNode(mesh)
         } else {
             addFallbackHead()
@@ -66,7 +86,7 @@ final class HeadRig {
         return m
     }
 
-    private static func loadSkinnedMesh(torso: SCNNode, head: SCNNode) -> SCNNode? {
+    private static func loadSkinnedMesh(torso: SCNNode, neck: SCNNode, head: SCNNode) -> SCNNode? {
         guard let url = Bundle.main.url(forResource: "Bust", withExtension: "mesh"),
               let obj = OBJMesh.loadBinary(url: url) else { return nil }
 
@@ -74,31 +94,42 @@ final class HeadRig {
         let geometry = obj.makeGeometry()
         geometry.materials = [skinMaterial]
 
-        var weights = [Float](repeating: 0, count: count * 2)
-        var boneIndices = [UInt16](repeating: 0, count: count * 2)
+        // Measured along y + 0.2 z: the neck ramp starts above the collarbones
+        // and trapezius, the head ramp just under the jaw. Away from the neck
+        // (|x| large, below the jaw) nothing follows, so shoulders never move.
+        var weights = [Float](repeating: 0, count: count * 3)
+        var boneIndices = [UInt16](repeating: 0, count: count * 3)
         for i in 0..<count {
+            let x = abs(obj.positions[i * 3])
             let y = obj.positions[i * 3 + 1]
             let z = obj.positions[i * 3 + 2]
-            let w = smoothstep(neckBase, headStart, y + neckTilt * z)
-            weights[i * 2] = w          // head
-            weights[i * 2 + 1] = 1 - w  // torso
-            boneIndices[i * 2] = 1
-            boneIndices[i * 2 + 1] = 0
+            let t = y + 0.2 * z
+            let falloff = 1 - smoothstep(0.45, 0.75, x) * (1 - smoothstep(-0.5, -0.3, y))
+            let followsNeck = smoothstep(-0.70, -0.40, t) * falloff
+            let followsHead = min(smoothstep(-0.30, -0.08, t), followsNeck)
+            weights[i * 3] = 1 - followsNeck
+            weights[i * 3 + 1] = followsNeck - followsHead
+            weights[i * 3 + 2] = followsHead
+            boneIndices[i * 3] = 0
+            boneIndices[i * 3 + 1] = 1
+            boneIndices[i * 3 + 2] = 2
         }
         let weightSource = SCNGeometrySource(
             data: Data(bytes: weights, count: weights.count * MemoryLayout<Float>.size),
             semantic: .boneWeights, vectorCount: count, usesFloatComponents: true,
-            componentsPerVector: 2, bytesPerComponent: 4, dataOffset: 0, dataStride: 8)
+            componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 12)
         let indexSource = SCNGeometrySource(
             data: Data(bytes: boneIndices, count: boneIndices.count * MemoryLayout<UInt16>.size),
             semantic: .boneIndices, vectorCount: count, usesFloatComponents: false,
-            componentsPerVector: 2, bytesPerComponent: 2, dataOffset: 0, dataStride: 4)
+            componentsPerVector: 3, bytesPerComponent: 2, dataOffset: 0, dataStride: 6)
 
-        // Both bones sit at the origin in the bind pose.
-        let inverseBind = [NSValue(scnMatrix4: SCNMatrix4Identity), NSValue(scnMatrix4: SCNMatrix4Identity)]
+        // Inverse bind transforms: from model space into each bone's space.
+        func inverseBind(_ p: SIMD3<Float>) -> NSValue {
+            NSValue(scnMatrix4: SCNMatrix4MakeTranslation(-p.x, -p.y, -p.z))
+        }
         let skinner = SCNSkinner(
-            baseGeometry: geometry, bones: [torso, head],
-            boneInverseBindTransforms: inverseBind,
+            baseGeometry: geometry, bones: [torso, neck, head],
+            boneInverseBindTransforms: [inverseBind(.zero), inverseBind(neckJoint), inverseBind(headJoint)],
             boneWeights: weightSource, boneIndices: indexSource)
         skinner.skeleton = torso
 
@@ -117,6 +148,7 @@ final class HeadRig {
             let bud = SCNNode(geometry: geometry)
             bud.name = side > 0 ? "airpod-right" : "airpod-left"
             bud.simdScale = SIMD3<Float>(side, 1, 1)
+            bud.simdPosition = -Self.headJoint // model coordinates under the head bone
             headBone.addChildNode(bud)
         }
     }
@@ -139,7 +171,7 @@ final class HeadRig {
         headGeo.materials = [Self.skinMaterial]
         let head = SCNNode(geometry: headGeo)
         head.scale = SCNVector3(0.8, 1.1, 0.95)
-        head.position = SCNVector3(0, 0.35, 0.1)
+        head.simdPosition = SIMD3<Float>(0, 0.35, 0.1) - Self.headJoint
         headBone.addChildNode(head)
 
         let shoulders = SCNNode(geometry: SCNCapsule(capRadius: 0.45, height: 2.6))
@@ -156,12 +188,16 @@ final class HeadRig {
         // Fixed width, so the shoulders fit on every phone; taller screens just
         // show more of the (blurred) chest below.
         camera.projectionDirection = .horizontal
-        camera.fieldOfView = 28
-        camera.zNear = 0.5
-        camera.zFar = 40
+        // Telephoto: far away with a narrow lens, so the face is not bulged by
+        // perspective the way a close wide-angle camera would. About 2.2 units
+        // of width (head and shoulders) are visible.
+        camera.fieldOfView = 9
+        camera.zNear = 6
+        camera.zFar = 24
         cameraNode.camera = camera
-        cameraNode.position = SCNVector3(0, -0.9, 5.8)
-        cameraNode.look(at: SCNVector3(0, -1.34, 0))
+        // Level camera; the head sits a little above the middle of the screen.
+        cameraNode.position = SCNVector3(0, -0.15, 14.0)
+        cameraNode.look(at: SCNVector3(0, -0.15, 0))
         scene.rootNode.addChildNode(cameraNode)
     }
 

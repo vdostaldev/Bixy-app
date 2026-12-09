@@ -28,35 +28,29 @@ struct PostureLiveActivity: Widget {
                     .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(context.attributes.sessionStart, style: .timer)
-                        .font(.subheadline.monospacedDigit())
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 70, alignment: .trailing)
+                    Text(slouchText(context.state.slouchCount))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                         .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack {
-                        Text(slouchText(context.state.slouchCount))
-                        Spacer()
-                        if let ends = context.state.breakEnds, state == .onBreak {
-                            HStack(spacing: 4) {
-                                Text("Break ends in")
-                                Text(ends, style: .timer).monospacedDigit()
-                            }
+                    if let ends = context.state.breakEnds, state == .onBreak {
+                        HStack(spacing: 4) {
+                            Text("Break ends in")
+                            Text(ends, style: .timer).monospacedDigit()
                         }
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
                 }
             } compactLeading: {
+                Image(systemName: "airpodspro")
+                    .foregroundStyle(Color(white: 0.85))
+            } compactTrailing: {
+                // Sitting tall or slouching at a glance, no clock.
                 Image(systemName: state.symbol)
                     .foregroundStyle(state.color)
-            } compactTrailing: {
-                Text(context.attributes.sessionStart, style: .timer)
-                    .monospacedDigit()
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 46)
+                    .contentTransition(.symbolEffect(.replace))
             } minimal: {
                 Image(systemName: state.symbol)
                     .foregroundStyle(state.color)
