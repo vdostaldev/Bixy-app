@@ -2,7 +2,7 @@ name: Build IPA
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/slouch-alert-airpods-app-u5ha6e] # TEMP: dev branch, removed once green
   workflow_dispatch:
 
 permissions:
