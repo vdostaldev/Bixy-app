@@ -83,6 +83,7 @@ struct SettingsView: View {
                 Section("About") {
                     Label("All data stays on this iPhone.", systemImage: "lock")
                     Label("Body model: Human Base Meshes by Blender Studio, CC0.", systemImage: "cube")
+                    Label("AirPods model: \"AirPods Pro 3\" by apple-user, Sketchfab Free Standard licence.", systemImage: "airpodspro")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)

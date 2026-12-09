@@ -56,10 +56,13 @@ required; credited anyway). https://www.blender.org/download/demo-files/
 (Asset Bundles section). Changes: posed, cut below the chest, re-centred and
 re-scaled, earbuds placed in the ears.
 
-**Earbuds:** an AirPods Pro 3 model in Sketchfab's download format. Its author
-and licence are **not known yet** (the download had no licence file). Before
-sharing the app beyond personal use, look up its Sketchfab page and add the
-credit here and in Settings, or replace it.
+**Earbuds:** "AirPods Pro 3" by apple-user on Sketchfab,
+https://sketchfab.com/3d-models/airpods-pro-3-2209c17723a54331985cc080eda35266,
+**Sketchfab Free Standard licence** (https://sketchfab.com/licenses): use in
+derivative works, commercial or not; credit is not required but given here.
+Changes: internal parts removed, outer shell placed in the ears. The Standard
+licence does not allow passing the model on as a standalone asset, so keep the
+converted `Buds*.mesh` files in a private repository.
 
 `tools/prepare_model.py` turns the GLB into the files in
 `SlouchAlert/Resources/Models/`: `Bust.mesh` (the body, cut below the chest,
