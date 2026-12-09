@@ -5,6 +5,7 @@ struct HomeView: View {
     @EnvironmentObject private var controller: SessionController
     @Query(sort: \SessionRecord.start, order: .reverse) private var records: [SessionRecord]
     let isVisible: Bool
+    var openProgress: () -> Void = {}
 
     var body: some View {
         ZStack {
@@ -53,10 +54,7 @@ struct HomeView: View {
     private var statusAndControls: some View {
         VStack(spacing: 14) {
             StatusPill()
-            Text(todayLine)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
+            TodaySummary(stats: Stats.today(records), action: openProgress)
 
             if !controller.isRunning {
                 Text("Tap Start, then sit tall and hold still for 3 seconds. That posture becomes your baseline.")
@@ -72,13 +70,6 @@ struct HomeView: View {
         }
         .padding(.top, 12)
         .padding(.bottom, 20)
-    }
-
-    private var todayLine: String {
-        let today = Stats.today(records)
-        guard let percent = today.uprightPercent else { return "Today: no sessions yet" }
-        let slouches = today.slouchCount == 1 ? "1 slouch" : "\(today.slouchCount) slouches"
-        return "Today: \(percent)% upright · \(slouches)"
     }
 
     @ViewBuilder
@@ -142,6 +133,67 @@ struct HomeView: View {
                 .accessibilityLabel("Calibrate")
             }
         }
+    }
+}
+
+/// "Today ◯ 86% · 8 slouches ›": small, and a shortcut to the Progress tab.
+/// The ring fills with today's upright share.
+private struct TodaySummary: View {
+    let stats: DayStat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text("Today")
+                    .foregroundStyle(.secondary)
+                if let percent = stats.uprightPercent {
+                    ProgressRing(fraction: Double(percent) / 100)
+                        .frame(width: 13, height: 13)
+                    Text("\(percent)%")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.primary)
+                    Text("·").foregroundStyle(.tertiary)
+                    Text(stats.slouchCount == 1 ? "1 slouch" : "\(stats.slouchCount) slouches")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("· no sessions yet")
+                        .foregroundStyle(.secondary)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .font(.footnote)
+            .monospacedDigit()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityHint("Opens Progress")
+    }
+
+    private var accessibilityText: String {
+        guard let percent = stats.uprightPercent else { return "Today, no sessions yet" }
+        return "Today, \(percent) percent upright, \(stats.slouchCount) slouches"
+    }
+}
+
+private struct ProgressRing: View {
+    let fraction: Double
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.white.opacity(0.18), lineWidth: 2.2)
+            Circle()
+                .trim(from: 0, to: max(0.001, min(1, fraction)))
+                .stroke(PostureState.upright.color, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .animation(.easeOut(duration: 0.4), value: fraction)
     }
 }
 

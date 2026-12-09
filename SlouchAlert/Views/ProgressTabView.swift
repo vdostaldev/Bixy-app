@@ -11,10 +11,16 @@ struct ProgressTabView: View {
         NavigationStack {
             Group {
                 if records.isEmpty {
-                    ContentUnavailableView(
-                        "No sessions yet",
-                        systemImage: "chart.bar",
-                        description: Text("Start a session on the Home tab. Your history stays on this iPhone."))
+                    List {
+                        Section {
+                            ContentUnavailableView(
+                                "No sessions yet",
+                                systemImage: "chart.bar",
+                                description: Text("Start a session on the Home tab. Your history stays on this iPhone."))
+                        }
+                        PostureFactsSection()
+                    }
+                    .listStyle(.insetGrouped)
                 } else {
                     list
                 }
@@ -82,6 +88,8 @@ struct ProgressTabView: View {
                 .frame(height: 180)
                 .padding(.vertical, 8)
             }
+
+            PostureFactsSection()
 
             Section("History") {
                 ForEach(history) { day in

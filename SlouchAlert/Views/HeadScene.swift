@@ -7,14 +7,11 @@ import simd
 /// joints, so the neck bends and the head travels forward like a real slouch
 /// instead of spinning around its own centre. Shoulders and chest stay still.
 ///
-/// Model: Resources/Models/Bust.mesh (binary), made by tools/prepare_bust.py (see README
-/// for its source and licence). Units: 5 per metre, origin at the top of the
-/// neck, Y up, facing +Z. The body continues below the screen's control panel, which
-/// blurs it.
-///
-/// Earbuds: Resources/Models/AirPod.obj, one right-ear bud already positioned
-/// in bust coordinates. The left bud is its mirror image. Without the file no
-/// earbuds are shown.
+/// Model: Resources/Models/Bust.mesh plus Buds{White,Dark,Metal}.mesh, made by
+/// tools/prepare_model.py (see README for the source). Units: 5 per metre,
+/// origin under the skull, Y up, facing +Z. The skin weights are stored in
+/// Bust.mesh, so they match the script's preview exactly. The earbuds ride on
+/// the head bone.
 final class HeadRig {
     static let shared = HeadRig()
 
@@ -26,13 +23,13 @@ final class HeadRig {
     let headBone = SCNNode()
 
     /// Joint positions in model units: base of the neck (C7) and top (atlas).
-    private static let neckJoint = SIMD3<Float>(0, -0.60, -0.08)
-    private static let headJoint = SIMD3<Float>(0, -0.03, -0.03)
+    private static let neckJoint = SIMD3<Float>(0, -0.60, -0.275)
+    private static let headJoint = SIMD3<Float>(0, -0.025, 0)
     /// Share of a head rotation taken by the lower neck joint.
     private static let neckShare: Float = 0.6
-    /// Three-quarter view: the bust is turned toward the left of the screen,
-    /// so a forward slouch reads clearly in near-profile.
-    private static let bodyYaw: Float = -0.95
+    /// Near-profile view: the bust is turned toward the left of the screen,
+    /// so a forward slouch reads clearly.
+    private static let bodyYaw: Float = -1.0
 
     /// Applies the head pose (relative to the calibrated baseline), split over
     /// the two neck joints. Called on the render thread.
@@ -88,28 +85,17 @@ final class HeadRig {
 
     private static func loadSkinnedMesh(torso: SCNNode, neck: SCNNode, head: SCNNode) -> SCNNode? {
         guard let url = Bundle.main.url(forResource: "Bust", withExtension: "mesh"),
-              let obj = OBJMesh.loadBinary(url: url) else { return nil }
+              let obj = BinaryMesh.load(url: url) else { return nil }
 
         let count = obj.vertexCount
+        guard obj.weights.count == count * 3 else { return nil }
         let geometry = obj.makeGeometry()
         geometry.materials = [skinMaterial]
 
-        // Measured along y + 0.2 z: the neck ramp starts above the collarbones
-        // and trapezius, the head ramp just under the jaw. Away from the neck
-        // (|x| large, below the jaw) nothing follows, so shoulders never move.
-        var weights = [Float](repeating: 0, count: count * 3)
+        // Weights per vertex: torso, lower neck joint, upper neck joint.
+        let weights = obj.weights
         var boneIndices = [UInt16](repeating: 0, count: count * 3)
         for i in 0..<count {
-            let x = abs(obj.positions[i * 3])
-            let y = obj.positions[i * 3 + 1]
-            let z = obj.positions[i * 3 + 2]
-            let t = y + 0.2 * z
-            let falloff = 1 - smoothstep(0.45, 0.75, x) * (1 - smoothstep(-0.5, -0.3, y))
-            let followsNeck = smoothstep(-0.70, -0.40, t) * falloff
-            let followsHead = min(smoothstep(-0.30, -0.08, t), followsNeck)
-            weights[i * 3] = 1 - followsNeck
-            weights[i * 3 + 1] = followsNeck - followsHead
-            weights[i * 3 + 2] = followsHead
             boneIndices[i * 3] = 0
             boneIndices[i * 3 + 1] = 1
             boneIndices[i * 3 + 2] = 2
@@ -140,28 +126,26 @@ final class HeadRig {
     }
 
     private func addEarbuds() {
-        guard let url = Bundle.main.url(forResource: "AirPod", withExtension: "obj"),
-              let obj = OBJMesh.load(url: url) else { return }
-        let geometry = obj.makeGeometry()
-        geometry.materials = [Self.earbudMaterial]
-        for side: Float in [1, -1] {
-            let bud = SCNNode(geometry: geometry)
-            bud.name = side > 0 ? "airpod-right" : "airpod-left"
-            bud.simdScale = SIMD3<Float>(side, 1, 1)
-            bud.simdPosition = -Self.headJoint // model coordinates under the head bone
-            headBone.addChildNode(bud)
+        let parts: [(String, UIColor, CGFloat)] = [
+            ("BudsWhite", UIColor(white: 0.97, alpha: 1), 0.35),
+            ("BudsDark", UIColor(white: 0.08, alpha: 1), 0.5),
+            ("BudsMetal", UIColor(white: 0.75, alpha: 1), 0.3),
+        ]
+        for (name, color, roughness) in parts {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "mesh"),
+                  let mesh = BinaryMesh.load(url: url) else { continue }
+            let geometry = mesh.makeGeometry()
+            let m = SCNMaterial()
+            m.lightingModel = .physicallyBased
+            m.diffuse.contents = color
+            m.roughness.contents = roughness
+            m.metalness.contents = name == "BudsMetal" ? 0.8 : 0.0
+            geometry.materials = [m]
+            let node = SCNNode(geometry: geometry)
+            node.name = name
+            node.simdPosition = -Self.headJoint // model coordinates under the head bone
+            headBone.addChildNode(node)
         }
-    }
-
-    /// Matte white, slightly glossier than the skin so the buds read as plastic.
-    private static var earbudMaterial: SCNMaterial {
-        let m = SCNMaterial()
-        m.lightingModel = .physicallyBased
-        m.diffuse.contents = UIColor(white: 0.97, alpha: 1)
-        m.roughness.contents = 0.42
-        m.metalness.contents = 0.0
-        m.isDoubleSided = true
-        return m
     }
 
     /// Only used if the bundled model is missing.
@@ -183,22 +167,41 @@ final class HeadRig {
 
     // MARK: Camera and lights
 
+    /// Visible width in model units (head and shoulders, about 39 cm).
+    private static let viewWidth: Float = 1.97
+    private static let cameraDistance: Float = 14
+    /// Slightly below eye level, looking a touch up.
+    private static let cameraPitch: Float = 0.04
+    /// Top of the head, in model units.
+    private static let headTop: Float = 0.85
+
     private func setUpCamera() {
         let camera = SCNCamera()
-        // Fixed width, so the shoulders fit on every phone; taller screens just
-        // show more of the (blurred) chest below.
+        // Fixed width, so the framing is the same on every phone; taller
+        // screens show more of the (blurred) chest below.
         camera.projectionDirection = .horizontal
         // Telephoto: far away with a narrow lens, so the face is not bulged by
-        // perspective the way a close wide-angle camera would. About 2.2 units
-        // of width (head and shoulders) are visible.
-        camera.fieldOfView = 9
-        camera.zNear = 6
-        camera.zFar = 24
+        // perspective the way a close wide-angle camera would.
+        let halfWidth = Self.viewWidth / 2
+        camera.fieldOfView = CGFloat(2 * atan(halfWidth / Self.cameraDistance) * 180 / .pi)
+        camera.zNear = 8
+        camera.zFar = 22
         cameraNode.camera = camera
-        // Level camera; the head sits a little above the middle of the screen.
-        cameraNode.position = SCNVector3(0, -0.15, 14.0)
-        cameraNode.look(at: SCNVector3(0, -0.15, 0))
         scene.rootNode.addChildNode(cameraNode)
+        frame(aspect: 393.0 / 852.0)
+    }
+
+    /// Places the camera so the top of the head sits about a third of the way
+    /// down the view, whatever the screen's shape. `aspect` is width / height.
+    func frame(aspect: Float) {
+        guard aspect > 0.1 else { return }
+        let visibleHeight = Self.viewWidth / aspect
+        let centerY = Self.headTop - 0.174 * visibleHeight
+        // Head slightly right of centre, face toward the open space on the left.
+        let centerX: Float = -0.142
+        let d = Self.cameraDistance
+        cameraNode.simdPosition = SIMD3<Float>(centerX, centerY - d * sin(Self.cameraPitch), d * cos(Self.cameraPitch))
+        cameraNode.simdLook(at: SIMD3<Float>(centerX, centerY, 0))
     }
 
     private func setUpLights() {
@@ -227,16 +230,14 @@ final class HeadRig {
     }
 }
 
-private func smoothstep(_ edge0: Float, _ edge1: Float, _ x: Float) -> Float {
-    let t = min(max((x - edge0) / (edge1 - edge0), 0), 1)
-    return t * t * (3 - 2 * t)
-}
-
-/// Minimal OBJ reader for `v`, `vn` and triangular `f a//a` lines where
-/// positions and normals share indices (the format written by tools/prepare_bust.py).
-struct OBJMesh {
+/// Triangle mesh in the binary format written by tools/prepare_model.py:
+/// "BST2", UInt32 vertex count, UInt32 index count, UInt32 flags (1 = weights),
+/// then Float32 positions, Float32 normals, optional Float32 weights (3 per
+/// vertex) and UInt32 indices, all little endian.
+struct BinaryMesh {
     var positions: [Float] = []
     var normals: [Float] = []
+    var weights: [Float] = []
     var indices: [UInt32] = []
 
     var vertexCount: Int { positions.count / 3 }
@@ -257,63 +258,33 @@ struct OBJMesh {
         return SCNGeometry(sources: [vertexSource, normalSource], elements: [element])
     }
 
-    /// Binary mesh written by tools/prepare_bust.py: "BST1", vertex count,
-    /// index count (UInt32 LE), then Float32 positions, Float32 normals, UInt32 indices.
-    static func loadBinary(url: URL) -> OBJMesh? {
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count > 12,
-              data.prefix(4) == Data("BST1".utf8) else { return nil }
-        let header = data.subdata(in: 4..<12).withUnsafeBytes { raw in
+    static func load(url: URL) -> BinaryMesh? {
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count > 16,
+              data.prefix(4) == Data("BST2".utf8) else { return nil }
+        let header = data.subdata(in: 4..<16).withUnsafeBytes { raw in
             (raw.loadUnaligned(fromByteOffset: 0, as: UInt32.self).littleEndian,
-             raw.loadUnaligned(fromByteOffset: 4, as: UInt32.self).littleEndian)
+             raw.loadUnaligned(fromByteOffset: 4, as: UInt32.self).littleEndian,
+             raw.loadUnaligned(fromByteOffset: 8, as: UInt32.self).littleEndian)
         }
         let vertexCount = Int(header.0), indexCount = Int(header.1)
+        let hasWeights = header.2 & 1 == 1
         let floatBytes = vertexCount * 3 * MemoryLayout<Float>.size
         let indexBytes = indexCount * MemoryLayout<UInt32>.size
-        guard data.count == 12 + 2 * floatBytes + indexBytes, indexCount % 3 == 0 else { return nil }
+        let floatBlocks = hasWeights ? 3 : 2
+        guard data.count == 16 + floatBlocks * floatBytes + indexBytes, indexCount % 3 == 0 else { return nil }
 
         func floats(at offset: Int) -> [Float] {
             data.subdata(in: offset..<(offset + floatBytes)).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
         }
-        var mesh = OBJMesh()
-        mesh.positions = floats(at: 12)
-        mesh.normals = floats(at: 12 + floatBytes)
-        let start = 12 + 2 * floatBytes
+        var mesh = BinaryMesh()
+        mesh.positions = floats(at: 16)
+        mesh.normals = floats(at: 16 + floatBytes)
+        if hasWeights { mesh.weights = floats(at: 16 + 2 * floatBytes) }
+        let start = 16 + floatBlocks * floatBytes
         mesh.indices = data.subdata(in: start..<(start + indexBytes)).withUnsafeBytes {
             Array($0.bindMemory(to: UInt32.self))
         }
         guard let maxIndex = mesh.indices.max(), Int(maxIndex) < vertexCount else { return nil }
-        return mesh
-    }
-
-    static func load(url: URL) -> OBJMesh? {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        var mesh = OBJMesh()
-        mesh.positions.reserveCapacity(30_000)
-        mesh.normals.reserveCapacity(30_000)
-        mesh.indices.reserveCapacity(50_000)
-
-        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
-            if line.hasPrefix("v ") {
-                let parts = line.split(separator: " ")
-                guard parts.count >= 4 else { continue }
-                for k in 1...3 { mesh.positions.append(Float(parts[k]) ?? 0) }
-            } else if line.hasPrefix("vn ") {
-                let parts = line.split(separator: " ")
-                guard parts.count >= 4 else { continue }
-                for k in 1...3 { mesh.normals.append(Float(parts[k]) ?? 0) }
-            } else if line.hasPrefix("f ") {
-                let parts = line.split(separator: " ").dropFirst()
-                guard parts.count == 3 else { continue }
-                for token in parts {
-                    let first = token.split(separator: "/", omittingEmptySubsequences: true).first ?? token
-                    guard let index = UInt32(first), index > 0 else { return nil }
-                    mesh.indices.append(index - 1)
-                }
-            }
-        }
-
-        guard mesh.vertexCount > 0, mesh.normals.count == mesh.positions.count,
-              let maxIndex = mesh.indices.max(), Int(maxIndex) < mesh.vertexCount else { return nil }
         return mesh
     }
 }

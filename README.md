@@ -50,22 +50,20 @@ you'd have to unzip in Files first.
 
 ## 3D model
 
-The bust is **"Male Body" by Alexander Antipov**
-(https://sketchfab.com/3d-models/male-body-15a422001834483c9750ce6117d59cc1),
-licensed under **CC BY 4.0** (https://creativecommons.org/licenses/by/4.0/).
-Changes: smoothed (subdivided), cut at mid-thigh, re-centred on the neck and re-scaled.
+The bust (a male torso with AirPods in both ears) was supplied as a GLB for this
+project. Its source and licence are not recorded here yet: if the licence asks
+for credit, add it to this section and to the About line in Settings.
 
-`tools/prepare_bust.py` turns the GLB into
-`SlouchAlert/Resources/Models/Bust.mesh` (a compact binary mesh). The Home screen shows the head and
-shoulders; the chest continues behind the blurred control panel. The app bends
-the mesh at the neck in code, so only the head turns and the shoulders stay still.
+`tools/prepare_model.py` turns the GLB into the files in
+`SlouchAlert/Resources/Models/`: `Bust.mesh` (the body, cut below the chest,
+with skin weights for the neck) and `BudsWhite/Dark/Metal.mesh` (the earbud
+shells, grilles and metal parts; the internal parts are dropped). The neck bends
+at two joints, the base of the neck and under the skull, so the head moves like
+a real head and the shoulders stay still. The earbuds move with the head.
 
-**Earbuds:** the app draws AirPods from `SlouchAlert/Resources/Models/AirPod.obj`
-(one right-ear bud, already placed on the bust; the left one is mirrored). The
-repo doesn't include one yet, so until it's added the head has no earbuds.
-Download a free AirPods Pro model (for example one under CC BY on Sketchfab),
-add it to the repo, and it gets converted and placed for you. Credit its author
-here if the licence asks for it.
+The Home screen shows the head and shoulders in near-profile through a
+telephoto camera (far away, narrow lens), so there is no wide-angle distortion.
+The chest continues behind the blurred control panel.
 
 ## Liquid Glass
 

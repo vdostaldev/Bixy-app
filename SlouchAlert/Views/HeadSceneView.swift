@@ -77,8 +77,11 @@ final class HeadSCNView: SCNView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // First real size: make sure at least one frame is drawn.
-        if bounds.width > 0, bounds.height > 0 { setNeedsDisplay() }
+        // First real size: frame the bust for this shape and draw a frame.
+        if bounds.width > 0, bounds.height > 0 {
+            HeadRig.shared.frame(aspect: Float(bounds.width / bounds.height))
+            setNeedsDisplay()
+        }
     }
 
     private var canPlay: Bool {

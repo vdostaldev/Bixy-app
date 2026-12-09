@@ -18,7 +18,7 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            HomeView(isVisible: tab == .home && scenePhase == .active)
+            HomeView(isVisible: tab == .home && scenePhase == .active, openProgress: { tab = .progress })
                 .tabItem { Label("Home", systemImage: "person.crop.circle") }
                 .tag(AppTab.home)
 
