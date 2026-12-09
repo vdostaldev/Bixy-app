@@ -3,15 +3,16 @@ import UIKit
 import simd
 
 /// Builds the 3D bust: one mesh, skinned with two bones so that only the head
-/// and upper neck turn while the shoulders stay still.
+/// and neck turn while the shoulders and chest stay still.
 ///
-/// Default model: Resources/Models/Head.obj (see README for its source).
-/// To use your own model instead, add a file named `Head.usdz` to
-/// SlouchAlert/Resources/Models/. It is then rotated as a whole around the neck.
+/// Model: Resources/Models/Bust.obj, made by tools/prepare_bust.py (see README
+/// for its source and licence). Units: 5 per metre, origin at the neck pivot,
+/// Y up, facing +Z. The body continues below the screen's control panel, which
+/// blurs it.
 ///
 /// Earbuds: Resources/Models/AirPod.obj, one right-ear bud already positioned
-/// in head-model coordinates (made by tools/prepare_airpod.py from a downloaded
-/// model). The left bud is its mirror image. Without the file no earbuds are shown.
+/// in bust coordinates. The left bud is its mirror image. Without the file no
+/// earbuds are shown.
 final class HeadRig {
     static let shared = HeadRig()
 
@@ -21,8 +22,12 @@ final class HeadRig {
     let cameraNode = SCNNode()
     let headBone = SCNNode()
 
-    /// Rotation centre (upper neck) in model coordinates.
-    private let pivot = SIMD3<Float>(0, -0.05, -0.08)
+    /// How much of each vertex follows the head: 0 below `neckBase`, 1 above
+    /// `headStart`, measured along y + `neckTilt` * z so the chin and jaw are
+    /// fully on the head while the collarbones stay put.
+    private static let neckBase: Float = -0.55
+    private static let headStart: Float = -0.05
+    private static let neckTilt: Float = 0.5
 
     private init() {
         scene.background.contents = HeadRig.background
@@ -36,18 +41,14 @@ final class HeadRig {
         rig.addChildNode(torsoBone)
 
         headBone.name = "head"
-        headBone.simdPosition = pivot
-        torsoBone.addChildNode(headBone)
+        torsoBone.addChildNode(headBone) // at the origin = the neck pivot
 
-        if let custom = Self.loadCustomModel() {
-            custom.simdPosition -= pivot
-            headBone.addChildNode(custom)
-        } else if let mesh = Self.loadSkinnedMesh(torso: torsoBone, head: headBone, pivot: pivot) {
+        if let mesh = Self.loadSkinnedMesh(torso: torsoBone, head: headBone) {
             rig.addChildNode(mesh)
-            addEarbuds()
         } else {
             addFallbackHead()
         }
+        addEarbuds()
 
         setUpCamera()
         setUpLights()
@@ -65,23 +66,20 @@ final class HeadRig {
         return m
     }
 
-    private static func loadSkinnedMesh(torso: SCNNode, head: SCNNode, pivot: SIMD3<Float>) -> SCNNode? {
-        guard let url = Bundle.main.url(forResource: "Head", withExtension: "obj"),
+    private static func loadSkinnedMesh(torso: SCNNode, head: SCNNode) -> SCNNode? {
+        guard let url = Bundle.main.url(forResource: "Bust", withExtension: "obj"),
               let obj = OBJMesh.load(url: url) else { return nil }
 
         let count = obj.vertexCount
         let geometry = obj.makeGeometry()
         geometry.materials = [skinMaterial]
 
-        // Head weight blends from 0 (lower neck) to 1 (jaw and skull) along a
-        // plane tilted so the chin is fully on the head bone.
         var weights = [Float](repeating: 0, count: count * 2)
         var boneIndices = [UInt16](repeating: 0, count: count * 2)
         for i in 0..<count {
             let y = obj.positions[i * 3 + 1]
             let z = obj.positions[i * 3 + 2]
-            let t = y + 0.5 * z
-            let w = smoothstep(-0.25, 0.08, t)
+            let w = smoothstep(neckBase, headStart, y + neckTilt * z)
             weights[i * 2] = w          // head
             weights[i * 2 + 1] = 1 - w  // torso
             boneIndices[i * 2] = 1
@@ -96,10 +94,8 @@ final class HeadRig {
             semantic: .boneIndices, vectorCount: count, usesFloatComponents: false,
             componentsPerVector: 2, bytesPerComponent: 2, dataOffset: 0, dataStride: 4)
 
-        let inverseBind = [
-            NSValue(scnMatrix4: SCNMatrix4Identity),
-            NSValue(scnMatrix4: SCNMatrix4MakeTranslation(-pivot.x, -pivot.y, -pivot.z)),
-        ]
+        // Both bones sit at the origin in the bind pose.
+        let inverseBind = [NSValue(scnMatrix4: SCNMatrix4Identity), NSValue(scnMatrix4: SCNMatrix4Identity)]
         let skinner = SCNSkinner(
             baseGeometry: geometry, bones: [torso, head],
             boneInverseBindTransforms: inverseBind,
@@ -112,30 +108,6 @@ final class HeadRig {
         return node
     }
 
-    private static func loadCustomModel() -> SCNNode? {
-        guard let url = Bundle.main.url(forResource: "Head", withExtension: "usdz"),
-              let source = try? SCNScene(url: url, options: nil) else { return nil }
-        let container = SCNNode()
-        for child in source.rootNode.childNodes {
-            container.addChildNode(child.clone())
-        }
-        container.enumerateHierarchy { node, _ in
-            node.geometry?.materials = [skinMaterial]
-        }
-        // Normalise to the default model's size and placement.
-        let (minB, maxB) = container.boundingBox
-        let height = max(0.001, maxB.y - minB.y)
-        let scale = 1.55 / height
-        let wrapper = SCNNode()
-        container.scale = SCNVector3(scale, scale, scale)
-        container.position = SCNVector3(
-            -(minB.x + maxB.x) / 2 * scale,
-            -0.62 - minB.y * scale,
-            -(minB.z + maxB.z) / 2 * scale)
-        wrapper.addChildNode(container)
-        return wrapper
-    }
-
     private func addEarbuds() {
         guard let url = Bundle.main.url(forResource: "AirPod", withExtension: "obj"),
               let obj = OBJMesh.load(url: url) else { return }
@@ -145,7 +117,6 @@ final class HeadRig {
             let bud = SCNNode(geometry: geometry)
             bud.name = side > 0 ? "airpod-right" : "airpod-left"
             bud.simdScale = SIMD3<Float>(side, 1, 1)
-            bud.simdPosition = -pivot
             headBone.addChildNode(bud)
         }
     }
@@ -163,40 +134,34 @@ final class HeadRig {
 
     /// Only used if the bundled model is missing.
     private func addFallbackHead() {
-        let headGeo = SCNSphere(radius: 0.42)
-        headGeo.segmentCount = 64
+        let headGeo = SCNSphere(radius: 0.5)
+        headGeo.segmentCount = 48
         headGeo.materials = [Self.skinMaterial]
         let head = SCNNode(geometry: headGeo)
-        head.scale = SCNVector3(0.85, 1.05, 0.95)
-        head.simdPosition = SIMD3<Float>(0, 0.45, 0) - pivot
+        head.scale = SCNVector3(0.8, 1.1, 0.95)
+        head.position = SCNVector3(0, 0.35, 0.1)
         headBone.addChildNode(head)
 
-        let nose = SCNNode(geometry: SCNCone(topRadius: 0.0, bottomRadius: 0.07, height: 0.16))
-        nose.geometry?.materials = [Self.skinMaterial]
-        nose.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
-        nose.simdPosition = SIMD3<Float>(0, 0.38, 0.42) - pivot
-        headBone.addChildNode(nose)
-
-        let shoulders = SCNNode(geometry: SCNCapsule(capRadius: 0.3, height: 1.4))
+        let shoulders = SCNNode(geometry: SCNCapsule(capRadius: 0.45, height: 2.6))
         shoulders.geometry?.materials = [Self.skinMaterial]
         shoulders.eulerAngles = SCNVector3(0, 0, Float.pi / 2)
-        shoulders.position = SCNVector3(0, -0.45, -0.05)
+        shoulders.position = SCNVector3(0, -1.0, 0)
         scene.rootNode.addChildNode(shoulders)
-        addEarbuds()
     }
 
     // MARK: Camera and lights
 
     private func setUpCamera() {
         let camera = SCNCamera()
-        camera.fieldOfView = 30
-        camera.zNear = 0.1
-        camera.zFar = 20
+        // Fixed width, so the shoulders fit on every phone; taller screens just
+        // show more of the (blurred) chest below.
+        camera.projectionDirection = .horizontal
+        camera.fieldOfView = 28
+        camera.zNear = 0.5
+        camera.zFar = 40
         cameraNode.camera = camera
-        // Far enough back that the shoulders fit the width and the skull stays
-        // clear of the Dynamic Island.
-        cameraNode.position = SCNVector3(0, 0.5, 3.9)
-        cameraNode.look(at: SCNVector3(0, 0.32, 0))
+        cameraNode.position = SCNVector3(0, -0.9, 5.8)
+        cameraNode.look(at: SCNVector3(0, -1.34, 0))
         scene.rootNode.addChildNode(cameraNode)
     }
 
@@ -209,12 +174,12 @@ final class HeadRig {
             let node = SCNNode()
             node.light = light
             node.position = position
-            node.look(at: SCNVector3(0, 0.2, 0))
+            node.look(at: SCNVector3(0, 0, 0))
             scene.rootNode.addChildNode(node)
         }
-        directional(950, from: SCNVector3(-2.0, 2.6, 3.0))   // key
-        directional(320, from: SCNVector3(3.0, 0.4, 2.0))    // fill
-        directional(650, from: SCNVector3(0.8, 2.4, -3.0))   // rim
+        directional(950, from: SCNVector3(-2.0, 2.4, 3.0))   // key
+        directional(320, from: SCNVector3(3.0, 0.2, 2.0))    // fill
+        directional(650, from: SCNVector3(0.8, 2.2, -3.0))   // rim
 
         let ambient = SCNLight()
         ambient.type = .ambient
@@ -232,7 +197,7 @@ private func smoothstep(_ edge0: Float, _ edge1: Float, _ x: Float) -> Float {
 }
 
 /// Minimal OBJ reader for `v`, `vn` and triangular `f a//a` lines where
-/// positions and normals share indices (the format written by tools/prepare_head.py).
+/// positions and normals share indices (the format written by tools/prepare_bust.py).
 struct OBJMesh {
     var positions: [Float] = []
     var normals: [Float] = []

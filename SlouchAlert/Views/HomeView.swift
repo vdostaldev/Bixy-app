@@ -7,34 +7,44 @@ struct HomeView: View {
     let isVisible: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                HeadSceneView(pose: controller.pose, isActive: isVisible)
-                    .ignoresSafeArea(edges: .top)
+        ZStack {
+            // Full screen: the bust's head and shoulders sit in the open area,
+            // the chest continues behind the blurred control panel.
+            HeadSceneView(pose: controller.pose, isActive: isVisible)
+                .ignoresSafeArea()
 
-                if controller.isRunning && controller.calibrationPhase == nil {
-                    Button {
-                        controller.calibrate()
-                    } label: {
-                        Image(systemName: "scope")
-                            .font(.system(size: 17, weight: .medium))
-                            .frame(width: 40, height: 40)
-                            .glassSurface(in: Circle(), interactive: true)
+            VStack(spacing: 0) {
+                HStack {
+                    Spacer()
+                    if controller.isRunning && controller.calibrationPhase == nil {
+                        Button {
+                            controller.calibrate()
+                        } label: {
+                            Image(systemName: "scope")
+                                .font(.system(size: 17, weight: .medium))
+                                .frame(width: 40, height: 40)
+                                .glassSurface(in: Circle(), interactive: true)
+                        }
+                        .foregroundStyle(.white)
+                        .accessibilityLabel("Recalibrate")
                     }
-                    .foregroundStyle(.white)
-                    .padding(.trailing, 20)
-                    .padding(.top, 8)
-                    .accessibilityLabel("Recalibrate")
                 }
-            }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
 
-            if let phase = controller.calibrationPhase {
-                CalibrationPanel(phase: phase) { controller.cancelCalibration() }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
-                    .padding(.bottom, 20)
-            } else {
-                statusAndControls
+                Spacer(minLength: 0)
+
+                Group {
+                    if let phase = controller.calibrationPhase {
+                        CalibrationPanel(phase: phase) { controller.cancelCalibration() }
+                            .padding(.horizontal, 20)
+                            .padding(.top, 12)
+                            .padding(.bottom, 20)
+                    } else {
+                        statusAndControls
+                    }
+                }
+                .background(alignment: .top) { PanelBlur() }
             }
         }
         .background(Color(uiColor: HeadRig.background).ignoresSafeArea())
@@ -132,6 +142,27 @@ struct HomeView: View {
                 .accessibilityLabel("Calibrate")
             }
         }
+    }
+}
+
+/// Blur behind the controls: fades in over the chest, then stays solid down
+/// to the bottom edge (behind the tab bar too).
+private struct PanelBlur: View {
+    private let fade: CGFloat = 70
+
+    var body: some View {
+        Rectangle()
+            .fill(.regularMaterial)
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: fade)
+                    Color.black
+                }
+            }
+            .padding(.top, -fade)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
     }
 }
 

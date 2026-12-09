@@ -73,7 +73,7 @@ struct SettingsView: View {
 
                 Section("About") {
                     Label("All data stays on this iPhone.", systemImage: "lock")
-                    Label("3D model: Male Head Bust, mint.gg, CC0.", systemImage: "cube")
+                    Label("3D model: \"Male Body\" by Alexander Antipov, CC BY 4.0.", systemImage: "cube")
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
