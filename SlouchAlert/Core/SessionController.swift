@@ -58,6 +58,10 @@ final class SessionController: ObservableObject {
             message = "Head tracking is not available on this device."
             return
         }
+        guard engine.isAuthorized else {
+            message = "Allow Motion & Fitness for Slouch Alert in the Settings app (Privacy & Security), then try again."
+            return
+        }
         engine.setMode(.preview)
         calibrateWithRetry { [weak self] ok in
             guard let self else { return }
@@ -125,15 +129,16 @@ final class SessionController: ObservableObject {
         }
     }
 
-    /// Motion updates may have just started, so give the first sample a moment.
-    private func calibrateWithRetry(_ completion: @escaping (Bool) -> Void) {
+    /// Motion updates may have just started (or be waiting for the permission
+    /// prompt), so keep trying for a few seconds before giving up.
+    private func calibrateWithRetry(attempts: Int = 16, _ completion: @escaping (Bool) -> Void) {
         engine.calibrate { [weak self] ok in
             guard let self else { return }
-            if ok {
-                completion(true)
+            if ok || attempts <= 1 {
+                completion(ok)
             } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                    self.engine.calibrate(completion: completion)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    self.calibrateWithRetry(attempts: attempts - 1, completion)
                 }
             }
         }

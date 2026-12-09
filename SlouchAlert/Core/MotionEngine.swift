@@ -48,6 +48,13 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
     private var lastQuat: simd_quatd?
     private var lastPitch: Double?
     private var lastSampleTime: TimeInterval = 0
+    /// Wall-clock (system uptime) time the last sample arrived. Connection state
+    /// is derived from this, not from the delegate alone: the delegate can report
+    /// a disconnect and reconnect whenever the stream restarts.
+    private var lastReceive: TimeInterval = 0
+    private var updatesStartedAt: TimeInterval = 0
+    private var lastRestart: TimeInterval = 0
+    private var watchdog: DispatchSourceTimer?
     private var breakUntil: Date?
     private var uiActive = true
     private var lastTiltPublish: TimeInterval = 0
@@ -58,6 +65,7 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
     private var lastEmitted: Snapshot?
 
     private let yawRecenterTime: Double = 20 // seconds; absorbs car turns slowly
+    private let dataTimeout: Double = 2.5      // no samples this long = disconnected
 
     override init() {
         super.init()
@@ -71,6 +79,12 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
 
     var isAvailable: Bool { manager.isDeviceMotionAvailable }
 
+    /// False only if the user turned off Motion & Fitness access for the app.
+    var isAuthorized: Bool {
+        let status = CMHeadphoneMotionManager.authorizationStatus()
+        return status != .denied && status != .restricted
+    }
+
     // MARK: Public API (thread safe)
 
     func setMode(_ newMode: Mode) {
@@ -81,10 +95,14 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
         queue.async { self.uiActive = active }
     }
 
-    /// Restarts motion updates, e.g. after an audio interruption.
+    /// After an audio interruption or route change: restart motion updates, but
+    /// only if samples have actually stopped (a needless restart makes CoreMotion
+    /// report a disconnect).
     func restartUpdates() {
         queue.async {
             guard self.mode != .idle else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            guard !self.updatesRunning || now - self.lastReceive > 1.0 else { return }
             self.stopUpdates()
             self.startUpdates()
         }
@@ -93,7 +111,7 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
     /// Uses the current head pose as the upright baseline.
     func calibrate(completion: @escaping (Bool) -> Void) {
         queue.async {
-            let fresh = ProcessInfo.processInfo.systemUptime - self.lastSampleTime < 1.5
+            let fresh = ProcessInfo.processInfo.systemUptime - self.lastReceive < 1.0
             guard fresh, let q = self.lastQuat, let p = self.lastPitch else {
                 DispatchQueue.main.async { completion(false) }
                 return
@@ -156,16 +174,49 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
     private func startUpdates() {
         guard !updatesRunning, manager.isDeviceMotionAvailable else { return }
         updatesRunning = true
+        updatesStartedAt = ProcessInfo.processInfo.systemUptime
         manager.startDeviceMotionUpdates(to: operationQueue) { [weak self] motion, _ in
             guard let self, let motion else { return }
             self.handle(motion)
         }
+        startWatchdog()
     }
 
     private func stopUpdates() {
         guard updatesRunning else { return }
         updatesRunning = false
         manager.stopDeviceMotionUpdates()
+        watchdog?.cancel()
+        watchdog = nil
+    }
+
+    /// Once a second: marks the AirPods disconnected when samples stop, and
+    /// restarts a stream that never delivered (at most every 10 s).
+    private func startWatchdog() {
+        watchdog?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(200))
+        timer.setEventHandler { [weak self] in self?.checkStream() }
+        timer.resume()
+        watchdog = timer
+    }
+
+    private func checkStream() {
+        guard updatesRunning else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let silentFor = now - max(lastReceive, updatesStartedAt)
+        if snapshot.connected && now - lastReceive > dataTimeout {
+            setConnected(false)
+        }
+        if silentFor > 5, now - lastRestart > 10 {
+            lastRestart = now
+            manager.stopDeviceMotionUpdates()
+            updatesStartedAt = now
+            manager.startDeviceMotionUpdates(to: operationQueue) { [weak self] motion, _ in
+                guard let self, let motion else { return }
+                self.handle(motion)
+            }
+        }
     }
 
     // MARK: Per-sample processing (motion queue)
@@ -174,6 +225,7 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
         let now = motion.timestamp
         let dt = lastSampleTime > 0 ? min(max(now - lastSampleTime, 0), 0.5) : 0
         lastSampleTime = now
+        lastReceive = ProcessInfo.processInfo.systemUptime
 
         if !snapshot.connected {
             setConnected(true)
@@ -273,6 +325,7 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
     // MARK: Connection
 
     private func setConnected(_ connected: Bool) {
+        guard connected != snapshot.connected else { return }
         snapshot.connected = connected
         detector.reset()
         if connected {
@@ -291,19 +344,22 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
         emit(force: true)
     }
 
+    // The delegate only nudges things. "Connected" means samples are arriving
+    // (set in handle(_:), cleared by the watchdog). Restarting the stream here
+    // would make CoreMotion report disconnect/connect again, in a loop.
     func headphoneMotionManagerDidConnect(_ manager: CMHeadphoneMotionManager) {
         queue.async {
-            self.setConnected(true)
-            // Make sure updates flow again after a reconnect.
-            if self.mode != .idle {
-                self.stopUpdates()
-                self.startUpdates()
-            }
+            if self.mode != .idle { self.startUpdates() }
         }
     }
 
     func headphoneMotionManagerDidDisconnect(_ manager: CMHeadphoneMotionManager) {
-        queue.async { self.setConnected(false) }
+        queue.async {
+            // Trust it only if the samples have actually stopped.
+            if ProcessInfo.processInfo.systemUptime - self.lastReceive > 0.5 {
+                self.setConnected(false)
+            }
+        }
     }
 
     // MARK: Timers
