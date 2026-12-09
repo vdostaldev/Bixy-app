@@ -18,7 +18,7 @@ enum SettingsKey {
 enum SettingsDefault {
     static let threshold = 15.0
     static let delay = 8.0
-    static let cooldown = 60.0
+    static let cooldown = 20.0
     static let chimeEnabled = true
     static let chimeVolume = 0.6
     static let notificationsEnabled = true

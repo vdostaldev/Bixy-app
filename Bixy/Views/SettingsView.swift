@@ -23,7 +23,7 @@ struct SettingsView: View {
                               text: "\(Int(threshold))°")
                     sliderRow("Alert after", value: $delay, range: 3...30, step: 1,
                               text: "\(Int(delay)) s")
-                    sliderRow("Time between alerts", value: $cooldown, range: 15...300, step: 15,
+                    sliderRow("Time between alerts", value: $cooldown, range: 10...300, step: 5,
                               text: durationText(cooldown))
                     LiveTiltRow(tilt: controller.liveTilt)
                 } header: {

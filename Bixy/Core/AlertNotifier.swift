@@ -20,15 +20,22 @@ final class AlertNotifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     /// Posts a notification when the app is not on screen. The chime is played
-    /// separately, so the notification itself is silent.
-    func postSlouchAlert() {
+    /// separately, so the first reminders are silent; from the third reminder
+    /// in one slouch (`escalated`) the notification plays a sound too.
+    func postSlouchAlert(escalated: Bool = false) {
         guard UserDefaults.standard.bool(forKey: SettingsKey.notificationsEnabled) else { return }
         guard UIApplication.shared.applicationState != .active else { return }
 
         let content = UNMutableNotificationContent()
-        content.title = "Sit up tall"
-        content.body = "You have been leaning forward for a while."
-        content.sound = nil
+        if escalated {
+            content.title = "Sit up now"
+            content.body = "Still leaning forward after two reminders."
+            content.sound = .default
+        } else {
+            content.title = "Sit up tall"
+            content.body = "You have been leaning forward for a while."
+            content.sound = nil
+        }
         content.interruptionLevel = .active
 
         center.removeDeliveredNotifications(withIdentifiers: [identifier])

@@ -51,6 +51,8 @@ final class SessionController: ObservableObject {
     /// re-sends the Live Activity state if the lock screen shows an old one.
     private var keepAlive: Timer?
     private var keepAliveTicks = 0
+    /// Reminders in the current slouch; from the 3rd on they get louder.
+    private var alertStreak = 0
 
     init(context: ModelContext) {
         self.context = context
@@ -317,7 +319,9 @@ final class SessionController: ObservableObject {
         } else if wasOnBreak && breakEnds == nil {
             Haptics.shared.breakEnd()
             playEffect(.breakEnd)
-        } else if oldState == .slouching && state == .upright {
+        }
+        if state != .slouching { alertStreak = 0 }
+        if oldState == .slouching && state == .upright && wasOnBreak == (breakEnds != nil) {
             Haptics.shared.backUpright()
         }
 
@@ -337,11 +341,16 @@ final class SessionController: ObservableObject {
 
     private func alert() {
         guard isRunning else { return }
+        alertStreak += 1
+        // Still slouching after two reminders: the chime at full volume and a
+        // notification with sound.
+        let escalated = alertStreak >= 3
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: SettingsKey.chimeEnabled) {
-            audio.playChime(volume: Float(defaults.double(forKey: SettingsKey.chimeVolume)))
+            let volume = escalated ? 1.0 : defaults.double(forKey: SettingsKey.chimeVolume)
+            audio.playChime(volume: Float(volume))
         }
-        notifier.postSlouchAlert()
+        notifier.postSlouchAlert(escalated: escalated)
         Haptics.shared.slouchAlert()
     }
 
