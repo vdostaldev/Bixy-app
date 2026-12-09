@@ -7,7 +7,14 @@ enum AppTab: Hashable {
 struct RootView: View {
     @EnvironmentObject private var controller: SessionController
     @Environment(\.scenePhase) private var scenePhase
-    @State private var tab: AppTab = .home
+    @State private var tab: AppTab = RootView.initialTab
+
+    private static var initialTab: AppTab {
+        #if DEBUG
+        if DemoMode.isEnabled { return DemoMode.initialTab }
+        #endif
+        return .home
+    }
 
     var body: some View {
         TabView(selection: $tab) {

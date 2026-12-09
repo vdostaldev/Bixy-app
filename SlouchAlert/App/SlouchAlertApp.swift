@@ -9,8 +9,15 @@ struct SlouchAlertApp: App {
     init() {
         UserDefaults.registerAppDefaults()
         let container: ModelContainer
+        #if DEBUG
+        let demo = DemoMode.isEnabled
+        #else
+        let demo = false
+        #endif
         do {
-            container = try ModelContainer(for: SessionRecord.self)
+            container = try ModelContainer(
+                for: SessionRecord.self,
+                configurations: ModelConfiguration(isStoredInMemoryOnly: demo))
         } catch {
             // Fall back to memory so the app still runs if the store is unreadable.
             container = try! ModelContainer(
@@ -18,7 +25,14 @@ struct SlouchAlertApp: App {
                 configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         }
         self.container = container
-        _controller = StateObject(wrappedValue: SessionController(context: container.mainContext))
+        let controller = SessionController(context: container.mainContext)
+        #if DEBUG
+        if demo {
+            DemoMode.seed(container.mainContext)
+            controller.applyDemo(state: DemoMode.state)
+        }
+        #endif
+        _controller = StateObject(wrappedValue: controller)
     }
 
     var body: some Scene {

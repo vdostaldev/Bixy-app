@@ -33,6 +33,7 @@ final class SessionController: ObservableObject {
     private var lastSave = Date.distantPast
     private var isForeground = true
     private var previewWanted = false
+    private var demo = false
 
     init(context: ModelContext) {
         self.context = context
@@ -152,6 +153,28 @@ final class SessionController: ObservableObject {
         audio.playChime(volume: volume)
     }
 
+    #if DEBUG
+    /// Screenshot mode only (see DemoMode). Fakes a session without AirPods.
+    func applyDemo(state demoState: String) {
+        demo = true
+        engine.setMode(.idle)
+        pose.set(DemoMode.pose)
+        connected = true
+        calibrated = true
+        guard demoState != "idle" else { return }
+        isRunning = true
+        sessionStart = Date().addingTimeInterval(-23 * 60)
+        slouchCount = 2
+        switch demoState {
+        case "slouching": state = .slouching
+        case "break":
+            state = .onBreak
+            breakEnds = Date().addingTimeInterval(4 * 60 + 32)
+        default: state = .upright
+        }
+    }
+    #endif
+
     // MARK: Lifecycle
 
     /// Called from the scene phase. Background: no UI work, preview motion stops.
@@ -174,6 +197,7 @@ final class SessionController: ObservableObject {
     }
 
     private func updateEngineMode() {
+        if demo { return }
         if isRunning {
             engine.setMode(.session)
         } else {
@@ -184,6 +208,7 @@ final class SessionController: ObservableObject {
     // MARK: Engine output
 
     private func apply(_ snap: MotionEngine.Snapshot) {
+        if demo { return }
         connected = snap.connected
         if snap.calibrated { calibrated = true }
         guard isRunning else { return }

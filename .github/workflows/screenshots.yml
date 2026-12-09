@@ -1,0 +1,78 @@
+name: Simulator screenshots
+
+on:
+  push:
+    branches: [claude/slouch-alert-airpods-app-u5ha6e] # TEMP: removed after use
+  workflow_dispatch:
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen and generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Pick and boot a simulator
+        run: |
+          UDID=$(xcrun simctl list devices available | grep -m1 -E "iPhone 1[5-9] Pro \(" | grep -oE '[0-9A-F-]{36}')
+          echo "Using $UDID"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance dark
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+
+      - name: Build for simulator (Debug)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SlouchAlert.xcodeproj -scheme SlouchAlert -configuration Debug \
+            -sdk iphonesimulator -destination "id=$UDID" \
+            -derivedDataPath build/DD CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee xcodebuild.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" xcodebuild.log
+
+      - name: Capture screenshots
+        run: |
+          APP=build/DD/Build/Products/Debug-iphonesimulator/SlouchAlert.app
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p shots
+          shoot() {
+            xcrun simctl terminate "$UDID" app.slouchalert 2>/dev/null || true
+            xcrun simctl launch "$UDID" app.slouchalert -ui-demo -ui-tab "$2" -ui-state "$3"
+            sleep 8
+            xcrun simctl io "$UDID" screenshot "shots/$1.png"
+          }
+          shoot 1-home-sitting-tall home upright
+          shoot 2-home-slouching home slouching
+          shoot 3-home-on-break home break
+          shoot 4-home-not-started home idle
+          shoot 5-progress progress upright
+          shoot 6-settings settings upright
+          ls -la shots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-build-log
+          path: xcodebuild.log
+          retention-days: 3
