@@ -28,7 +28,17 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
         }
     }
 
+    /// Progress of a guided calibration (see beginCalibration()).
+    enum CalibrationProgress: Equatable {
+        case waitingForData     // no head-tracking samples yet
+        case waitingForStill    // samples arrive but the head is moving
+        case holding(Double)    // still; fraction of the hold done (0...1)
+        case done
+        case failed
+    }
+
     // Callbacks, always invoked on the main thread.
+    var onCalibration: ((CalibrationProgress) -> Void)?
     var onSnapshot: ((Snapshot) -> Void)?
     var onAlert: (() -> Void)?
     var onAutoStop: (() -> Void)?
@@ -45,8 +55,6 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
     private var updatesRunning = false
     private lazy var detector = PostureDetector(config: .current)
     private var baseQuat: simd_quatd?
-    private var lastQuat: simd_quatd?
-    private var lastPitch: Double?
     private var lastSampleTime: TimeInterval = 0
     /// Wall-clock (system uptime) time the last sample arrived. Connection state
     /// is derived from this, not from the delegate alone: the delegate can report
@@ -66,6 +74,28 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
 
     private let yawRecenterTime: Double = 20 // seconds; absorbs car turns slowly
     private let dataTimeout: Double = 2.5      // no samples this long = disconnected
+
+    // Guided calibration: the head must stay within `calibrationStillDegrees`
+    // (pitch and roll; yaw is ignored so a car turning doesn't reset it) with low
+    // rotation for `calibrationHold` seconds. The baseline is the average over
+    // that hold, not a single sample.
+    private struct Calibration {
+        let startedAt: TimeInterval
+        var anchorPitch: Double?
+        var anchorRoll: Double?
+        var stillSince: TimeInterval?
+        var quatSum = SIMD4<Double>(repeating: 0)
+        var pitchSum: Double = 0
+        var count = 0
+        var smoothedRate: Double = 0
+        var lastReport: CalibrationProgress?
+        var lastReportTime: TimeInterval = 0
+    }
+    private var calibration: Calibration?
+    private let calibrationHold: Double = 3
+    private let calibrationStillDegrees: Double = 3
+    private let calibrationStillRate: Double = 0.4 // rad/s, smoothed
+    private let calibrationTimeout: Double = 60
 
     override init() {
         super.init()
@@ -108,22 +138,97 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
         }
     }
 
-    /// Uses the current head pose as the upright baseline.
-    func calibrate(completion: @escaping (Bool) -> Void) {
+    /// Starts a guided calibration. Progress arrives through `onCalibration`,
+    /// ending with `.done` (baseline saved) or `.failed` (timed out).
+    func beginCalibration() {
         queue.async {
-            let fresh = ProcessInfo.processInfo.systemUptime - self.lastReceive < 1.0
-            guard fresh, let q = self.lastQuat, let p = self.lastPitch else {
-                DispatchQueue.main.async { completion(false) }
+            let now = ProcessInfo.processInfo.systemUptime
+            self.calibration = Calibration(startedAt: now)
+            let hasData = now - self.lastReceive < 1.0
+            self.reportCalibration(hasData ? .waitingForStill : .waitingForData, force: true)
+        }
+    }
+
+    func cancelCalibration() {
+        queue.async { self.calibration = nil }
+    }
+
+    private func processCalibration(time: TimeInterval, quat q: simd_quatd, pitch: Double, roll: Double, rate: Double) {
+        guard var c = calibration else { return }
+        c.smoothedRate = c.smoothedRate * 0.85 + rate * 0.15
+
+        let limit = calibrationStillDegrees * .pi / 180
+        let still: Bool
+        if let p0 = c.anchorPitch, let r0 = c.anchorRoll {
+            still = abs(pitch - p0) < limit && abs(roll - r0) < limit && c.smoothedRate < calibrationStillRate
+        } else {
+            still = false
+        }
+
+        if still {
+            if c.stillSince == nil { c.stillSince = time }
+            var v = q.vector
+            if c.count > 0, simd_dot(v, c.quatSum) < 0 { v = -v }
+            c.quatSum += v
+            c.pitchSum += pitch
+            c.count += 1
+            let held = time - (c.stillSince ?? time)
+            if held >= calibrationHold, c.count > 0 {
+                calibration = nil
+                finishCalibration(quat: simd_quatd(vector: simd_normalize(c.quatSum)), pitch: c.pitchSum / Double(c.count))
                 return
             }
-            self.baseQuat = q
-            self.detector.calibrate(pitch: p)
-            self.snapshot.calibrated = true
-            if self.mode == .session, self.breakUntil == nil {
-                self.snapshot.state = .upright
+            calibration = c
+            reportCalibration(.holding(min(1, held / calibrationHold)), force: false)
+        } else {
+            // Moving (or first sample): start over from the current pose.
+            c.anchorPitch = pitch
+            c.anchorRoll = roll
+            c.stillSince = nil
+            c.quatSum = SIMD4<Double>(repeating: 0)
+            c.pitchSum = 0
+            c.count = 0
+            calibration = c
+            reportCalibration(.waitingForStill, force: false)
+        }
+    }
+
+    private func finishCalibration(quat: simd_quatd, pitch: Double) {
+        baseQuat = quat
+        detector.calibrate(pitch: pitch)
+        snapshot.calibrated = true
+        if mode == .session, breakUntil == nil {
+            snapshot.state = .upright
+        }
+        emit(force: true)
+        reportCalibration(.done, force: true)
+    }
+
+    /// State changes go out at once; hold progress at most 10 times a second.
+    private func reportCalibration(_ progress: CalibrationProgress, force: Bool) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if var c = calibration {
+            if !force, let last = c.lastReport {
+                if case .holding = last, case .holding = progress {
+                    if now - c.lastReportTime < 0.1 { return }
+                } else if last == progress {
+                    return
+                }
             }
-            self.emit(force: true)
-            DispatchQueue.main.async { completion(true) }
+            c.lastReport = progress
+            c.lastReportTime = now
+            calibration = c
+        }
+        DispatchQueue.main.async { self.onCalibration?(progress) }
+    }
+
+    private func checkCalibrationTimeout(now: TimeInterval) {
+        guard let c = calibration else { return }
+        if now - c.startedAt > calibrationTimeout {
+            calibration = nil
+            reportCalibration(.failed, force: true)
+        } else if now - lastReceive > dataTimeout {
+            reportCalibration(.waitingForData, force: false)
         }
     }
 
@@ -204,6 +309,7 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
     private func checkStream() {
         guard updatesRunning else { return }
         let now = ProcessInfo.processInfo.systemUptime
+        checkCalibrationTimeout(now: now)
         let silentFor = now - max(lastReceive, updatesStartedAt)
         if snapshot.connected && now - lastReceive > dataTimeout {
             setConnected(false)
@@ -233,13 +339,15 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
 
         let cq = motion.attitude.quaternion
         let q = simd_quatd(ix: cq.x, iy: cq.y, iz: cq.z, r: cq.w)
-        lastQuat = q
-        lastPitch = motion.attitude.pitch
 
         let r = motion.rotationRate
         let rate = (r.x * r.x + r.y * r.y + r.z * r.z).squareRoot()
 
         updatePose(q: q, rate: rate, dt: dt)
+
+        if calibration != nil {
+            processCalibration(time: now, quat: q, pitch: motion.attitude.pitch, roll: motion.attitude.roll, rate: rate)
+        }
 
         guard mode == .session else {
             publishTilt(now: now, tilt: detector.rawTilt(pitch: motion.attitude.pitch))
@@ -252,7 +360,8 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
         let onBreak = breakUntil != nil
 
         let events = detector.process(
-            time: now, pitch: motion.attitude.pitch, rotationRate: rate, alertsAllowed: !onBreak)
+            time: now, pitch: motion.attitude.pitch, rotationRate: rate,
+            alertsAllowed: !onBreak && calibration == nil)
 
         if detector.isCalibrated && !onBreak {
             if detector.isSlouching {

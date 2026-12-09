@@ -76,6 +76,7 @@ jobs:
           shoot 2-home-slouching home slouching
           shoot 3-home-on-break home break
           shoot 4-home-not-started home idle
+          shoot 4b-home-calibrating home calibrating
           shoot 5-progress progress upright
           shoot 6-settings settings upright
           ls -la shots

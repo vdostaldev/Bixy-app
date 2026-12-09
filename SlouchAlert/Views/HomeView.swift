@@ -12,7 +12,7 @@ struct HomeView: View {
                 HeadSceneView(pose: controller.pose, isActive: isVisible)
                     .ignoresSafeArea(edges: .top)
 
-                if controller.isRunning {
+                if controller.isRunning && controller.calibrationPhase == nil {
                     Button {
                         controller.calibrate()
                     } label: {
@@ -28,29 +28,40 @@ struct HomeView: View {
                 }
             }
 
-            VStack(spacing: 14) {
-                StatusPill()
-                Text(todayLine)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-
-                if !controller.isRunning {
-                    Text("Sit tall, then tap Start. That posture becomes your baseline.")
-                        .font(.footnote)
-                        .foregroundStyle(.tertiary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 32)
-                }
-
-                controls
+            if let phase = controller.calibrationPhase {
+                CalibrationPanel(phase: phase) { controller.cancelCalibration() }
                     .padding(.horizontal, 20)
-                    .padding(.top, 6)
+                    .padding(.top, 12)
+                    .padding(.bottom, 20)
+            } else {
+                statusAndControls
             }
-            .padding(.top, 12)
-            .padding(.bottom, 20)
         }
         .background(Color(uiColor: HeadRig.background).ignoresSafeArea())
+    }
+
+    private var statusAndControls: some View {
+        VStack(spacing: 14) {
+            StatusPill()
+            Text(todayLine)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+
+            if !controller.isRunning {
+                Text("Tap Start, then sit tall and hold still for 3 seconds. That posture becomes your baseline.")
+                    .font(.footnote)
+                    .foregroundStyle(.tertiary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+            }
+
+            controls
+                .padding(.horizontal, 20)
+                .padding(.top, 6)
+        }
+        .padding(.top, 12)
+        .padding(.bottom, 20)
     }
 
     private var todayLine: String {

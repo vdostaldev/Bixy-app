@@ -34,6 +34,10 @@ struct RootView: View {
             controller.setForeground(phase == .active)
             controller.setPreviewWanted(tab == .home && phase == .active)
         }
+        .onChange(of: controller.calibrationPhase != nil) { _, calibrating in
+            // Recalibrate from Settings: the guided steps are shown on Home.
+            if calibrating { tab = .home }
+        }
         .onChange(of: tab) { _, newTab in
             controller.setPreviewWanted(newTab == .home && scenePhase == .active)
         }

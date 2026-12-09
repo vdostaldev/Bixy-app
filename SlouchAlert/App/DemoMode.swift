@@ -7,7 +7,7 @@ import simd
 /// Launch arguments:
 ///   -ui-demo                          enable
 ///   -ui-tab home|progress|settings    initial tab
-///   -ui-state idle|upright|slouching|break
+///   -ui-state idle|calibrating|upright|slouching|break
 /// Uses an in-memory store with sample history; never touches real data.
 /// Not compiled into Release builds.
 enum DemoMode {

@@ -8,6 +8,13 @@ final class LiveTilt: ObservableObject {
     @Published var degrees: Double?
 }
 
+/// What the guided calibration panel shows.
+enum CalibrationPhase: Equatable {
+    case waitingForAirPods
+    case holdStill
+    case holding(Double) // 0...1
+}
+
 /// Coordinates motion, audio, notifications, the Live Activity and storage.
 /// Used from the main thread only.
 final class SessionController: ObservableObject {
@@ -18,6 +25,7 @@ final class SessionController: ObservableObject {
     @Published private(set) var sessionStart: Date?
     @Published private(set) var breakEnds: Date?
     @Published private(set) var slouchCount = 0
+    @Published private(set) var calibrationPhase: CalibrationPhase?
     @Published var message: String?
 
     let liveTilt = LiveTilt()
@@ -34,6 +42,7 @@ final class SessionController: ObservableObject {
     private var isForeground = true
     private var previewWanted = false
     private var demo = false
+    private var startAfterCalibration = false
 
     init(context: ModelContext) {
         self.context = context
@@ -45,6 +54,7 @@ final class SessionController: ObservableObject {
             self?.message = "Session stopped: AirPods were disconnected for too long."
         }
         engine.onTilt = { [weak self] in self?.liveTilt.degrees = $0 }
+        engine.onCalibration = { [weak self] in self?.handleCalibration($0) }
         audio.onResume = { [weak self] in self?.engine.restartUpdates() }
 
         liveActivity.endStaleActivities()
@@ -52,26 +62,10 @@ final class SessionController: ObservableObject {
 
     // MARK: Session
 
+    /// Guided calibration first; the session begins once the baseline is saved.
     func start() {
         guard !isRunning else { return }
-        guard engine.isAvailable else {
-            message = "Head tracking is not available on this device."
-            return
-        }
-        guard engine.isAuthorized else {
-            message = "Allow Motion & Fitness for Slouch Alert in the Settings app (Privacy & Security), then try again."
-            return
-        }
-        engine.setMode(.preview)
-        calibrateWithRetry { [weak self] ok in
-            guard let self else { return }
-            guard ok else {
-                self.message = "Put in your AirPods, sit tall, then tap Start."
-                self.updateEngineMode()
-                return
-            }
-            self.beginSession()
-        }
+        beginCalibration(thenStart: true)
     }
 
     private func beginSession() {
@@ -96,6 +90,7 @@ final class SessionController: ObservableObject {
 
     func stop() {
         guard isRunning else { return }
+        cancelCalibration()
         isRunning = false
         engine.setMode(previewWanted && isForeground ? .preview : .idle)
         audio.stop()
@@ -115,32 +110,61 @@ final class SessionController: ObservableObject {
         state = .upright
     }
 
+    /// Recalibrate (idle or during a session).
     func calibrate() {
-        engine.setMode(isRunning ? .session : .preview)
-        calibrateWithRetry { [weak self] ok in
-            guard let self else { return }
-            if ok {
-                self.calibrated = true
-                self.message = nil
-            } else {
-                self.message = "Connect your AirPods to calibrate."
-            }
-            self.updateEngineMode()
-        }
+        beginCalibration(thenStart: false)
     }
 
-    /// Motion updates may have just started (or be waiting for the permission
-    /// prompt), so keep trying for a few seconds before giving up.
-    private func calibrateWithRetry(attempts: Int = 16, _ completion: @escaping (Bool) -> Void) {
-        engine.calibrate { [weak self] ok in
-            guard let self else { return }
-            if ok || attempts <= 1 {
-                completion(ok)
-            } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                    self.calibrateWithRetry(attempts: attempts - 1, completion)
-                }
+    func cancelCalibration() {
+        guard calibrationPhase != nil else { return }
+        engine.cancelCalibration()
+        calibrationPhase = nil
+        startAfterCalibration = false
+        updateEngineMode()
+    }
+
+    private func beginCalibration(thenStart: Bool) {
+        guard calibrationPhase == nil else { return }
+        guard engine.isAvailable else {
+            message = "Head tracking is not available on this device."
+            return
+        }
+        guard engine.isAuthorized else {
+            message = "Allow Motion & Fitness for Slouch Alert in the Settings app (Privacy & Security), then try again."
+            return
+        }
+        startAfterCalibration = thenStart
+        calibrationPhase = connected ? .holdStill : .waitingForAirPods
+        updateEngineMode()
+        engine.beginCalibration()
+    }
+
+    private func handleCalibration(_ progress: MotionEngine.CalibrationProgress) {
+        guard calibrationPhase != nil else { return } // cancelled meanwhile
+        switch progress {
+        case .waitingForData:
+            calibrationPhase = .waitingForAirPods
+        case .waitingForStill:
+            calibrationPhase = .holdStill
+        case .holding(let fraction):
+            calibrationPhase = .holding(fraction)
+        case .done:
+            calibrationPhase = nil
+            calibrated = true
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            if startAfterCalibration {
+                startAfterCalibration = false
+                beginSession()
             }
+            if UserDefaults.standard.bool(forKey: SettingsKey.chimeEnabled) {
+                previewChime()
+            }
+            updateEngineMode()
+        case .failed:
+            calibrationPhase = nil
+            startAfterCalibration = false
+            message = "Couldn't calibrate. Put in your AirPods, sit tall and hold still for 3 seconds."
+            updateEngineMode()
         }
     }
 
@@ -166,6 +190,10 @@ final class SessionController: ObservableObject {
         pose.set(DemoMode.pose)
         connected = true
         calibrated = true
+        if demoState == "calibrating" {
+            calibrationPhase = .holding(0.6)
+            return
+        }
         guard demoState != "idle" else { return }
         isRunning = true
         sessionStart = Date().addingTimeInterval(-23 * 60)
@@ -205,6 +233,8 @@ final class SessionController: ObservableObject {
         if demo { return }
         if isRunning {
             engine.setMode(.session)
+        } else if calibrationPhase != nil {
+            engine.setMode(.preview)
         } else {
             engine.setMode(previewWanted && isForeground ? .preview : .idle)
         }

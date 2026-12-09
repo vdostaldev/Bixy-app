@@ -56,7 +56,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Session")
                 } footer: {
-                    Text("Recalibrate while sitting tall. The session stops by itself when your AirPods have been disconnected this long.")
+                    Text("Recalibrate opens Home: sit tall and hold still for 3 seconds. The session stops by itself when your AirPods have been disconnected this long.")
                 }
 
                 Section {
