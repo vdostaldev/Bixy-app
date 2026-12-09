@@ -47,6 +47,10 @@ final class SessionController: ObservableObject {
     private var startAfterCalibration = false
     private var lastTickSecond: Int?
     private var lastOffer = Date.distantPast
+    /// Once a second during a session: keeps the background audio alive and
+    /// re-sends the Live Activity state if the lock screen shows an old one.
+    private var keepAlive: Timer?
+    private var keepAliveTicks = 0
 
     init(context: ModelContext) {
         self.context = context
@@ -91,6 +95,7 @@ final class SessionController: ObservableObject {
         audio.start()
         engine.setMode(.session)
         liveActivity.start(sessionStart: now, state: activityState())
+        startKeepAlive()
     }
 
     func stop() {
@@ -99,6 +104,8 @@ final class SessionController: ObservableObject {
         Haptics.shared.sessionStop()
         playEffect(.sessionStop)
         isRunning = false
+        keepAlive?.invalidate()
+        keepAlive = nil
         engine.setMode(previewWanted && isForeground ? .preview : .idle)
         audio.stop()
         liveActivity.end()
@@ -115,6 +122,23 @@ final class SessionController: ObservableObject {
         sessionStart = nil
         breakEnds = nil
         state = .upright
+    }
+
+    private func startKeepAlive() {
+        keepAlive?.invalidate()
+        keepAliveTicks = 0
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self, self.isRunning else { return }
+            self.audio.ensurePlaying()
+            self.keepAliveTicks += 1
+            if self.keepAliveTicks % 3 == 0 {
+                self.liveActivity.update(self.activityState())
+                self.liveActivity.heal()
+            }
+        }
+        timer.tolerance = 0.3
+        RunLoop.main.add(timer, forMode: .common)
+        keepAlive = timer
     }
 
     /// Recalibrate (idle or during a session).

@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import UIKit
 
 /// Short UI sounds (tools/make_sounds.py), all in the same glass style as the chime.
 enum SoundEffect: String, CaseIterable {
@@ -23,6 +24,9 @@ final class AudioController {
     private var effectPlayers: [SoundEffect: AVAudioPlayer] = [:]
     private var isRunning = false
     private var observers: [NSObjectProtocol] = []
+    /// Extra background time while the silent loop is interrupted, so the app
+    /// is not suspended before it can start the loop again.
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
     func start() {
         guard !isRunning else { return }
@@ -36,6 +40,7 @@ final class AudioController {
     func stop() {
         guard isRunning else { return }
         isRunning = false
+        endBackgroundTask()
         removeObservers()
         silentPlayer?.stop()
         chimePlayer?.stop()
@@ -74,6 +79,37 @@ final class AudioController {
         player.volume = max(0, min(1, volume))
         player.currentTime = 0
         player.play()
+    }
+
+    /// Called about once a second during a session: if anything stopped the
+    /// silent loop (a call, Siri, another app's audio), start it again before
+    /// iOS suspends the app and tracking stops.
+    func ensurePlaying() {
+        guard isRunning else { return }
+        if silentPlayer?.isPlaying == true {
+            endBackgroundTask()
+            return
+        }
+        beginBackgroundTask()
+        configureSession()
+        if silentPlayer == nil { preparePlayers() }
+        if silentPlayer?.play() == true {
+            endBackgroundTask()
+            onResume?()
+        }
+    }
+
+    private func beginBackgroundTask() {
+        guard backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "KeepTracking") { [weak self] in
+            self?.endBackgroundTask()
+        }
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
     }
 
     // MARK: Setup
@@ -136,7 +172,10 @@ final class AudioController {
     private func handleInterruption(_ note: Notification) {
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
-        if type == .ended {
+        if type == .began {
+            // Keep running while the interruption lasts; ensurePlaying() retries.
+            beginBackgroundTask()
+        } else if type == .ended {
             // Resume even without .shouldResume: the silent loop must keep running.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 self?.resumeIfNeeded()

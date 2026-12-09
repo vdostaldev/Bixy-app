@@ -2,15 +2,17 @@ import ActivityKit
 import Foundation
 
 /// Starts, updates and ends the session's Live Activity. Updates are sent only
-/// when the displayed content changes, never per motion sample. Updates run one
-/// at a time and the newest state always wins, so a quick slouch-then-sit-up
-/// can never leave the older state on screen. Called on the main thread.
+/// when the displayed content changes, never per motion sample. Updates never
+/// wait for each other (in the background iOS can take a long time to confirm
+/// one), and after each one, and on every `heal()`, the newest state is sent
+/// again if the system still shows something else. Called on the main thread.
 final class LiveActivityController {
     typealias State = PostureActivityAttributes.ContentState
 
     private var activity: Activity<PostureActivityAttributes>?
     private var wanted: State?
-    private var sending = false
+    private var lastSent: State?
+    private var lastSendTime = Date.distantPast
 
     /// Ends activities left over from a previous run (for example after the app was closed).
     func endStaleActivities() {
@@ -32,29 +34,43 @@ final class LiveActivityController {
                 content: ActivityContent(state: state, staleDate: nil),
                 pushType: nil)
             wanted = state
+            lastSent = state
         } catch {
             NSLog("Live Activity could not start: \(error.localizedDescription)")
         }
     }
 
-    /// Shows `state`. Also re-sends it if the system still shows something else
-    /// (a dropped or throttled update), so the activity heals on the next call.
+    /// Shows `state`.
     func update(_ state: State) {
-        guard let activity, activity.activityState != .ended, activity.activityState != .dismissed else { return }
-        if state == wanted && (sending || activity.content.state == state) { return }
+        guard isLive else { return }
         wanted = state
-        send()
+        if state != lastSent { send(state) }
     }
 
-    private func send() {
-        guard !sending, let activity, let state = wanted else { return }
-        sending = true
+    /// Re-sends the wanted state if the system still shows an older one.
+    /// Called every few seconds while a session runs.
+    func heal() {
+        guard isLive, let activity, let state = wanted else { return }
+        if activity.content.state != state, Date().timeIntervalSince(lastSendTime) > 2 {
+            send(state)
+        }
+    }
+
+    private var isLive: Bool {
+        guard let activity else { return false }
+        return activity.activityState != .ended && activity.activityState != .dismissed
+    }
+
+    private func send(_ state: State) {
+        guard let activity else { return }
+        lastSent = state
+        lastSendTime = Date()
         Task { @MainActor [weak self] in
             await activity.update(ActivityContent(state: state, staleDate: nil))
-            guard let self else { return }
-            self.sending = false
-            // A newer state (or a new activity) arrived while this one was in flight.
-            if self.wanted != state || self.activity !== activity { self.send() }
+            // An older update may finish after a newer one: make sure the
+            // newest state is the last one the system gets.
+            guard let self, self.activity === activity, let latest = self.wanted, latest != state else { return }
+            self.send(latest)
         }
     }
 
@@ -62,6 +78,7 @@ final class LiveActivityController {
         guard let current = activity else { return }
         activity = nil
         wanted = nil
+        lastSent = nil
         Task {
             await current.end(nil, dismissalPolicy: .immediate)
         }
