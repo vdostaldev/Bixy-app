@@ -31,7 +31,7 @@ final class LiveActivityController {
         do {
             activity = try Activity.request(
                 attributes: PostureActivityAttributes(sessionStart: sessionStart),
-                content: ActivityContent(state: state, staleDate: nil),
+                content: ActivityContent(state: state, staleDate: Self.staleDate()),
                 pushType: nil)
             wanted = state
             lastSent = state
@@ -47,13 +47,24 @@ final class LiveActivityController {
         if state != lastSent { send(state) }
     }
 
-    /// Re-sends the wanted state if the system still shows an older one.
-    /// Called every few seconds while a session runs.
+    /// Called every few seconds while a session runs. Re-sends the wanted state
+    /// if the system still shows an older one (at most every 10 s, so iOS
+    /// never sees a stream of updates), and refreshes the stale date once a
+    /// minute: if the app is ended in the background, the activity turns
+    /// "Paused" instead of showing an old state as if it were live.
     func heal() {
         guard isLive, let activity, let state = wanted else { return }
-        if activity.content.state != state, Date().timeIntervalSince(lastSendTime) > 2 {
+        let sinceLast = Date().timeIntervalSince(lastSendTime)
+        if (activity.content.state != state && sinceLast > 10) || sinceLast > Self.refreshInterval {
             send(state)
         }
+    }
+
+    /// The activity counts as stale (shown as paused) this long after the
+    /// last update. Comfortably longer than the refresh interval.
+    private static let refreshInterval: TimeInterval = 60
+    private static func staleDate() -> Date {
+        Date().addingTimeInterval(refreshInterval * 2.5)
     }
 
     private var isLive: Bool {
@@ -66,7 +77,7 @@ final class LiveActivityController {
         lastSent = state
         lastSendTime = Date()
         Task { @MainActor [weak self] in
-            await activity.update(ActivityContent(state: state, staleDate: nil))
+            await activity.update(ActivityContent(state: state, staleDate: Self.staleDate()))
             // An older update may finish after a newer one: make sure the
             // newest state is the last one the system gets.
             guard let self, self.activity === activity, let latest = self.wanted, latest != state else { return }

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var controller: SessionController
+    @Environment(\.scenePhase) private var scenePhase
     @Query(sort: \SessionRecord.start, order: .reverse) private var records: [SessionRecord]
     let isVisible: Bool
     var openProgress: () -> Void = {}
@@ -20,7 +21,15 @@ struct HomeView: View {
         ZStack {
             // Full screen: the head sits in the middle of the open area above
             // the controls; the chest continues behind the blurred panel.
-            HeadSceneView(pose: controller.pose, isActive: isVisible, openFraction: openFraction)
+            // In the background the 3D view and model are released (the view's
+            // render buffers alone are large) and rebuilt on return.
+            Group {
+                if scenePhase != .background {
+                    HeadSceneView(pose: controller.pose, isActive: isVisible, openFraction: openFraction)
+                } else {
+                    Color(uiColor: HeadRig.background)
+                }
+            }
                 .ignoresSafeArea()
                 .background {
                     GeometryReader { proxy in
@@ -74,6 +83,13 @@ struct HomeView: View {
             }
         }
         .background(Color(uiColor: HeadRig.background).ignoresSafeArea())
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                HeadRig.shared.unloadModel()
+            } else {
+                HeadRig.shared.loadModel()
+            }
+        }
         .alert(
             "AirPods connected",
             isPresented: Binding(

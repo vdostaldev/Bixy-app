@@ -17,12 +17,14 @@ struct PostureLiveActivity: Widget {
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             let state = context.state.state
+            let stale = context.isStale
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     Label {
-                        Text(state.title)
+                        Text(stale ? "Paused" : state.title)
                     } icon: {
-                        Image(systemName: state.symbol).foregroundStyle(state.color)
+                        Image(systemName: stale ? pausedSymbol : state.symbol)
+                            .foregroundStyle(stale ? pausedColor : state.color)
                     }
                     .font(.subheadline.weight(.semibold))
                     .padding(.leading, 4)
@@ -34,7 +36,11 @@ struct PostureLiveActivity: Widget {
                         .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if let ends = context.state.breakEnds, state == .onBreak {
+                    if stale {
+                        Text("Open Bixy to resume tracking")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if let ends = context.state.breakEnds, state == .onBreak {
                         HStack(spacing: 4) {
                             Text("Break ends in")
                             Text(ends, style: .timer).monospacedDigit()
@@ -48,12 +54,12 @@ struct PostureLiveActivity: Widget {
                     .foregroundStyle(Color(white: 0.85))
             } compactTrailing: {
                 // Sitting tall or slouching at a glance, no clock.
-                Image(systemName: state.symbol)
-                    .foregroundStyle(state.color)
+                Image(systemName: stale ? pausedSymbol : state.symbol)
+                    .foregroundStyle(stale ? pausedColor : state.color)
                     .contentTransition(.symbolEffect(.replace))
             } minimal: {
-                Image(systemName: state.symbol)
-                    .foregroundStyle(state.color)
+                Image(systemName: stale ? pausedSymbol : state.symbol)
+                    .foregroundStyle(stale ? pausedColor : state.color)
             }
         }
     }
@@ -64,17 +70,20 @@ private struct LockScreenView: View {
 
     var body: some View {
         let state = context.state.state
+        let stale = context.isStale
         HStack(spacing: 14) {
-            Image(systemName: state.symbol)
+            Image(systemName: stale ? pausedSymbol : state.symbol)
                 .font(.system(size: 30))
-                .foregroundStyle(state.color)
+                .foregroundStyle(stale ? pausedColor : state.color)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(state.title)
+                Text(stale ? "Tracking paused" : state.title)
                     .font(.headline)
                     .foregroundStyle(.white)
                 Group {
-                    if let ends = context.state.breakEnds, state == .onBreak {
+                    if stale {
+                        Text("Open Bixy to resume")
+                    } else if let ends = context.state.breakEnds, state == .onBreak {
                         HStack(spacing: 4) {
                             Text("Back on in")
                             Text(ends, style: .timer).monospacedDigit()
@@ -102,6 +111,11 @@ private struct LockScreenView: View {
         .padding(16)
     }
 }
+
+/// Shown when the app has not updated the activity for a while (it was
+/// probably ended by iOS in the background).
+private let pausedSymbol = "pause.circle.fill"
+private let pausedColor = Color(white: 0.6)
 
 private func slouchText(_ count: Int) -> String {
     count == 1 ? "1 slouch" : "\(count) slouches"

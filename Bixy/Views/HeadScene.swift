@@ -21,6 +21,10 @@ final class HeadRig {
     let cameraNode = SCNNode()
     let neckBone = SCNNode()
     let headBone = SCNNode()
+    private let rig = SCNNode()
+    private let torsoBone = SCNNode()
+    /// The meshes (body, earbuds). Dropped in the background to save memory.
+    private var modelNodes: [SCNNode] = []
 
     /// Joint positions in model units: base of the neck (C7) and top (atlas).
     private static let neckJoint = SIMD3<Float>(0, -0.60, -0.275)
@@ -43,12 +47,10 @@ final class HeadRig {
     private init() {
         scene.background.contents = HeadRig.background
 
-        let rig = SCNNode()
         rig.name = "rig"
         rig.simdEulerAngles = SIMD3<Float>(0, Self.bodyYaw, 0)
         scene.rootNode.addChildNode(rig)
 
-        let torsoBone = SCNNode()
         torsoBone.name = "torso"
         rig.addChildNode(torsoBone)
 
@@ -60,18 +62,31 @@ final class HeadRig {
         headBone.simdPosition = Self.headJoint - Self.neckJoint
         neckBone.addChildNode(headBone)
 
-        if let mesh = Self.loadSkinnedMesh(torso: torsoBone, neck: neckBone, head: headBone) {
-            rig.addChildNode(mesh)
-        } else {
-            addFallbackHead()
-        }
-        addEarbuds()
-
+        loadModel()
         setUpCamera()
         setUpLights()
     }
 
     // MARK: Model loading
+
+    /// Loads the meshes if they are not loaded. Main thread, while no view renders.
+    func loadModel() {
+        guard modelNodes.isEmpty else { return }
+        if let mesh = Self.loadSkinnedMesh(torso: torsoBone, neck: neckBone, head: headBone) {
+            rig.addChildNode(mesh)
+            modelNodes.append(mesh)
+        } else {
+            addFallbackHead()
+        }
+        addEarbuds()
+    }
+
+    /// Frees the meshes (tens of MB) while the app is in the background, so
+    /// iOS is less likely to end the app mid-session to reclaim memory.
+    func unloadModel() {
+        modelNodes.forEach { $0.removeFromParentNode() }
+        modelNodes.removeAll()
+    }
 
     private static var skinMaterial: SCNMaterial {
         let m = SCNMaterial()
@@ -145,6 +160,7 @@ final class HeadRig {
             node.name = name
             node.simdPosition = -Self.headJoint // model coordinates under the head bone
             headBone.addChildNode(node)
+            modelNodes.append(node)
         }
     }
 
@@ -157,12 +173,14 @@ final class HeadRig {
         head.scale = SCNVector3(0.8, 1.1, 0.95)
         head.simdPosition = SIMD3<Float>(0, 0.35, 0.1) - Self.headJoint
         headBone.addChildNode(head)
+        modelNodes.append(head)
 
         let shoulders = SCNNode(geometry: SCNCapsule(capRadius: 0.45, height: 2.6))
         shoulders.geometry?.materials = [Self.skinMaterial]
         shoulders.eulerAngles = SCNVector3(0, 0, Float.pi / 2)
         shoulders.position = SCNVector3(0, -1.0, 0)
         scene.rootNode.addChildNode(shoulders)
+        modelNodes.append(shoulders)
     }
 
     // MARK: Camera and lights
