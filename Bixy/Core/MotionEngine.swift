@@ -93,11 +93,11 @@ final class MotionEngine: NSObject, CMHeadphoneMotionManagerDelegate {
     }
     private var calibration: Calibration?
     private let calibrationHold: Double = 3
-    private let calibrationStillDegrees: Double = 3
-    private let calibrationStillRate: Double = 0.4 // rad/s, smoothed
+    private let calibrationStillDegrees: Double = 6
+    private let calibrationStillRate: Double = 0.8 // rad/s, smoothed
     private let calibrationSettle: Double = 1.0     // calm before the countdown
-    private let calibrationHoldDegrees: Double = 4.5
-    private let calibrationHoldRate: Double = 0.6
+    private let calibrationHoldDegrees: Double = 9
+    private let calibrationHoldRate: Double = 1.2
     private let calibrationTimeout: Double = 60
 
     override init() {
